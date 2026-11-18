@@ -7,59 +7,6 @@ datasource db {
   provider = "postgresql"
 }
 
-enum Gender {
-  MALE
-  FEMALE
-  OTHER
-
-  @@map("gender")
-}
-
-enum EmployeeStatus {
-  ACTIVE
-  INACTIVE
-  ON_LEAVE
-  TERMINATED
-
-  @@map("employee_status")
-}
-
-enum LeaveRequestStatus {
-  PENDING
-  APPROVED
-  REJECTED
-  CANCELLED
-
-  @@map("leave_request_status")
-}
-
-enum AttendanceMethod {
-  WEB
-  MOBILE
-  BIOMETRIC
-  MANUAL
-
-  @@map("attendance_method")
-}
-
-enum AttendanceLogStatus {
-  PRESENT
-  LATE
-  ABSENT
-  ON_LEAVE
-  CORRECTED
-
-  @@map("attendance_log_status")
-}
-
-enum AttendanceCorrectionStatus {
-  PENDING
-  APPROVED
-  REJECTED
-
-  @@map("attendance_correction_status")
-}
-
 model Company {
   id              BigInt      @id @default(autoincrement())
   name            String
@@ -69,9 +16,9 @@ model Company {
   updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
   branches        Branch[]
   employees       Employee[]
-  setting         Setting?
-  leaveTypes      LeaveType[]
   holidays        Holiday[]
+  leaveTypes      LeaveType[]
+  setting         Setting?
 
   @@map("companies")
 }
@@ -83,10 +30,10 @@ model Branch {
   address             String?
   createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  attendanceLocations AttendanceLocation[]
   company             Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
   departments         Department[]
   employees           Employee[]
-  attendanceLocations AttendanceLocation[]
 
   @@unique([companyId, name])
   @@map("branches")
@@ -100,10 +47,10 @@ model Department {
   createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
   branch    Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  parent    Department?  @relation("DepartmentHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  parent    Department?  @relation("DepartmentHierarchy", fields: [parentId], references: [id])
   children  Department[] @relation("DepartmentHierarchy")
-  positions Position[]
   employees Employee[]
+  positions Position[]
 
   @@unique([branchId, name])
   @@map("departments")
@@ -115,8 +62,8 @@ model Position {
   title        String
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
-  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
   employees    Employee[]
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
 
   @@unique([departmentId, title])
   @@map("positions")
@@ -145,17 +92,17 @@ model Employee {
   status                EmployeeStatus         @default(ACTIVE)
   createdAt             DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  attendanceCorrections AttendanceCorrection[]
+  attendanceLogs        AttendanceLog[]
+  branch                Branch                 @relation(fields: [branchId], references: [id])
   company               Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branch                Branch                 @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  department            Department             @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  position              Position               @relation(fields: [positionId], references: [id], onDelete: Restrict)
-  manager               Employee?              @relation("EmployeeManager", fields: [managerId], references: [id], onDelete: SetNull)
+  department            Department             @relation(fields: [departmentId], references: [id])
+  manager               Employee?              @relation("EmployeeManager", fields: [managerId], references: [id])
   directReports         Employee[]             @relation("EmployeeManager")
-  user                  User?
+  position              Position               @relation(fields: [positionId], references: [id])
   leaveBalances         LeaveBalance[]
   leaveRequests         LeaveRequest[]
-  attendanceLogs        AttendanceLog[]
-  attendanceCorrections AttendanceCorrection[]
+  user                  User?
 
   @@index([companyId])
   @@index([branchId])
@@ -172,13 +119,13 @@ model User {
   lastLoginAt        DateTime?              @map("last_login_at") @db.Timestamptz(6)
   createdAt          DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
-  employee           Employee?              @relation(fields: [employeeId], references: [id], onDelete: SetNull)
-  roleUsers          RoleUser[]
-  refreshTokens      RefreshToken[]
-  approvedLeaves     LeaveRequest[]         @relation("LeaveApprovedBy")
-  editedLogs         AttendanceLog[]        @relation("AttendanceEditedBy")
   decidedCorrections AttendanceCorrection[] @relation("CorrectionDecidedBy")
+  editedLogs         AttendanceLog[]        @relation("AttendanceEditedBy")
+  approvedLeaves     LeaveRequest[]         @relation("LeaveApprovedBy")
   notifications      Notification[]
+  refreshTokens      RefreshToken[]
+  roleUsers          RoleUser[]
+  employee           Employee?              @relation(fields: [employeeId], references: [id])
 
   @@map("users")
 }
@@ -188,8 +135,8 @@ model Role {
   name            String           @unique
   createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
-  roleUsers       RoleUser[]
   permissionRoles PermissionRole[]
+  roleUsers       RoleUser[]
 
   @@map("roles")
 }
@@ -210,8 +157,8 @@ model RoleUser {
   roleId    BigInt   @map("role_id")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, roleId])
   @@map("role_users")
@@ -223,8 +170,8 @@ model PermissionRole {
   permissionId BigInt     @map("permission_id")
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
-  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
 
   @@unique([roleId, permissionId])
   @@map("permission_roles")
@@ -247,7 +194,7 @@ model Setting {
   id              BigInt   @id @default(autoincrement())
   companyId       BigInt   @unique @map("company_id")
   workWeek        String[] @default(["MON", "TUE", "WED", "THU", "FRI"]) @map("work_week")
-  workStartTime   DateTime @default(dbgenerated("'08:00:00'::time")) @map("work_start_time") @db.Time(0)
+  workStartTime   DateTime @default(dbgenerated("'08:00:00'::time without time zone")) @map("work_start_time") @db.Time(0)
   graceMinutes    Int      @default(15) @map("grace_minutes")
   defaultCurrency String   @default("USD") @map("default_currency") @db.VarChar(3)
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -268,9 +215,9 @@ model LeaveType {
   maxDaysPerRequest  Decimal?       @map("max_days_per_request") @db.Decimal(5, 2)
   createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
-  company            Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   leaveBalances      LeaveBalance[]
   leaveRequests      LeaveRequest[]
+  company            Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, name])
   @@map("leave_types")
@@ -309,9 +256,9 @@ model LeaveRequest {
   cancelledAt    DateTime?          @map("cancelled_at") @db.Timestamptz(6)
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  approver       User?              @relation("LeaveApprovedBy", fields: [approvedBy], references: [id])
   employee       Employee           @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  leaveType      LeaveType          @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
-  approver       User?              @relation("LeaveApprovedBy", fields: [approvedBy], references: [id], onDelete: SetNull)
+  leaveType      LeaveType          @relation(fields: [leaveTypeId], references: [id])
 
   @@index([employeeId, status])
   @@map("leave_requests")
@@ -366,10 +313,10 @@ model AttendanceLog {
   status         AttendanceLogStatus    @default(PRESENT)
   createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
-  employee       Employee               @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  location       AttendanceLocation?    @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  editor         User?                  @relation("AttendanceEditedBy", fields: [editedBy], references: [id], onDelete: SetNull)
   corrections    AttendanceCorrection[]
+  editor         User?                  @relation("AttendanceEditedBy", fields: [editedBy], references: [id])
+  employee       Employee               @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  location       AttendanceLocation?    @relation(fields: [locationId], references: [id])
 
   @@unique([employeeId, workDate])
   @@map("attendance_logs")
@@ -388,9 +335,9 @@ model AttendanceCorrection {
   decidedAt         DateTime?                  @map("decided_at") @db.Timestamptz(6)
   createdAt         DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime                   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  attendanceLog     AttendanceLog?             @relation(fields: [attendanceLogId], references: [id])
+  decider           User?                      @relation("CorrectionDecidedBy", fields: [decidedBy], references: [id])
   employee          Employee                   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  attendanceLog     AttendanceLog?             @relation(fields: [attendanceLogId], references: [id], onDelete: SetNull)
-  decider           User?                      @relation("CorrectionDecidedBy", fields: [decidedBy], references: [id], onDelete: SetNull)
 
   @@map("attendance_corrections")
 }
@@ -406,4 +353,57 @@ model Notification {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("notifications")
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+
+  @@map("gender")
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  ON_LEAVE
+  TERMINATED
+
+  @@map("employee_status")
+}
+
+enum LeaveRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+
+  @@map("leave_request_status")
+}
+
+enum AttendanceMethod {
+  WEB
+  MOBILE
+  BIOMETRIC
+  MANUAL
+
+  @@map("attendance_method")
+}
+
+enum AttendanceLogStatus {
+  PRESENT
+  LATE
+  ABSENT
+  ON_LEAVE
+  CORRECTED
+
+  @@map("attendance_log_status")
+}
+
+enum AttendanceCorrectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("attendance_correction_status")
 }
