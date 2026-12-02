@@ -20,7 +20,14 @@ export class JwtAuthGuard implements CanActivate {
       const payload = await this.jwt.verifyAsync<JwtPayload>(token, {
         secret: process.env.JWT_ACCESS_SECRET,
       });
-      req.user = { id: payload.sub, role: payload.role };
+      if (
+        typeof payload.sub !== "string" ||
+        !Array.isArray(payload.roles) ||
+        !payload.roles.every((role) => typeof role === "string")
+      ) {
+        throw new UnauthorizedException();
+      }
+      req.user = { id: payload.sub, roles: payload.roles };
     } catch {
       throw new UnauthorizedException();
     }

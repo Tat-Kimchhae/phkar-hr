@@ -9,7 +9,7 @@ export abstract class RefreshTokensContract {
 
   abstract findByHash(tokenHash: string): Promise<RefreshTokenRecord | null>;
 
-  abstract revoke(id: bigint): Promise<void>;
+  abstract revoke(id: bigint): Promise<boolean>;
 
   abstract revokeAllForUser(userId: bigint): Promise<void>;
 }

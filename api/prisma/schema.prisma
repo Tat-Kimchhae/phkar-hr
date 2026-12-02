@@ -116,6 +116,7 @@ model User {
   email              String                 @unique
   password           String
   isActive           Boolean                @default(true) @map("is_active")
+  mustChangePassword Boolean                @default(false) @map("must_change_password")
   lastLoginAt        DateTime?              @map("last_login_at") @db.Timestamptz(6)
   createdAt          DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt          DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)

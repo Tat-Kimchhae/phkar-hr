@@ -1,6 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service.js";
-import { UsersContract } from "../contracts/users.contract.js";
+import {
+  ReplaceRolesResult,
+  UsersContract,
+} from "../contracts/users.contract.js";
 import {
   CreateUserData,
   UpdateUserData,
@@ -17,6 +20,52 @@ export class PrismaUsersRepository implements UsersContract {
 
   findById(id: bigint): Promise<UserRecord | null> {
     return this.prisma.user.findUnique({ where: { id } });
+  }
+
+  async findRolesByUserId(userId: bigint): Promise<string[]> {
+    const roleUsers = await this.prisma.roleUser.findMany({
+      where: { userId },
+      select: { role: { select: { name: true } } },
+    });
+    return roleUsers.map(({ role }) => role.name);
+  }
+
+  replaceRoles(
+    userId: bigint,
+    roleNames: string[],
+  ): Promise<ReplaceRolesResult> {
+    return this.prisma.$transaction(async (transaction) => {
+      const user = await transaction.user.findUnique({
+        where: { id: userId },
+        select: { id: true },
+      });
+      if (!user) return "user_not_found";
+
+      const roles = await transaction.role.findMany({
+        where: { name: { in: roleNames } },
+        select: { id: true, name: true },
+      });
+      if (roles.length !== roleNames.length) return "unknown_roles";
+
+      const hasAdminRole = await transaction.roleUser.findFirst({
+        where: { userId, role: { name: "admin" } },
+        select: { id: true },
+      });
+      if (hasAdminRole && !roleNames.includes("admin")) {
+        const adminCount = await transaction.roleUser.count({
+          where: { role: { name: "admin" } },
+        });
+        if (adminCount <= 1) return "last_admin";
+      }
+
+      await transaction.roleUser.deleteMany({ where: { userId } });
+      if (roles.length) {
+        await transaction.roleUser.createMany({
+          data: roles.map(({ id: roleId }) => ({ userId, roleId })),
+        });
+      }
+      return "replaced";
+    });
   }
 
   create(data: CreateUserData): Promise<UserRecord> {

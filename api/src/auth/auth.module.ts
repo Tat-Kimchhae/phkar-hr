@@ -8,6 +8,7 @@ import { RefreshTokensRepository } from "./repositories/refresh-tokens.repositor
 import { TokenService } from "./token.service.js";
 import { UsersContract } from "../users/contracts/users.contract.js";
 import { PrismaUsersRepository } from "../users/repositories/users.repository.js";
+import { JwtAuthGuard } from "./guards/jwt-auth.guard.js";
 
 @Module({
   imports: [JwtModule.register({}), UsersModule],
@@ -15,6 +16,7 @@ import { PrismaUsersRepository } from "../users/repositories/users.repository.js
   providers: [
     AuthService,
     TokenService,
+    JwtAuthGuard,
     { provide: RefreshTokensContract, useClass: RefreshTokensRepository },
     { provide: UsersContract, useClass: PrismaUsersRepository },
   ],

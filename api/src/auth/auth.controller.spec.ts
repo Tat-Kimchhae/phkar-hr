@@ -1,6 +1,9 @@
 import { Test, TestingModule } from "@nestjs/testing";
+import { JwtService } from "@nestjs/jwt";
+import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { AuthController } from "./auth.controller.js";
 import { AuthService } from "./auth.service.js";
+import { JwtAuthGuard } from "./guards/jwt-auth.guard.js";
 
 describe("AuthController", () => {
   let controller: AuthController;
@@ -8,6 +11,9 @@ describe("AuthController", () => {
 
   const mockAuthService = {
     login: jest.fn(),
+    refresh: jest.fn(),
+    logout: jest.fn(),
+    changePassword: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -18,6 +24,8 @@ describe("AuthController", () => {
           provide: AuthService,
           useValue: mockAuthService,
         },
+        { provide: JwtAuthGuard, useValue: { canActivate: jest.fn() } },
+        { provide: JwtService, useValue: { verifyAsync: jest.fn() } },
       ],
     }).compile();
 
@@ -37,6 +45,7 @@ describe("AuthController", () => {
       const expectedResult = {
         accessToken: "access-token",
         refreshToken: "refresh-token",
+        mustChangePassword: false,
       };
 
       mockAuthService.login.mockResolvedValue(expectedResult);
@@ -57,6 +66,53 @@ describe("AuthController", () => {
       mockAuthService.login.mockRejectedValue(new Error("Invalid credentials"));
 
       await expect(controller.login(dto)).rejects.toThrow("Invalid credentials");
+    });
+
+  });
+
+  describe("refresh", () => {
+    it("should pass the refresh token to AuthService.refresh", async () => {
+      mockAuthService.refresh.mockResolvedValue({
+        accessToken: "access-token",
+        refreshToken: "refresh-token",
+      });
+
+      const result = await controller.refresh({ refreshToken: "old-token" });
+
+      expect(authService.refresh).toHaveBeenCalledWith("old-token");
+      expect(result).toEqual({
+        accessToken: "access-token",
+        refreshToken: "refresh-token",
+      });
+    });
+  });
+
+  describe("logout", () => {
+    it("should pass the authenticated user and refresh token to AuthService", async () => {
+      const request = { user: { id: "3", roles: ["admin"] } };
+      const dto = { refreshToken: "refresh-token" };
+
+      await controller.logout(request, dto);
+
+      expect(authService.logout).toHaveBeenCalledWith(3n, "refresh-token");
+    });
+  });
+
+  describe("changePassword", () => {
+    it("passes the authenticated user and password fields to AuthService", async () => {
+      const request = { user: { id: "3", roles: ["admin"] } };
+      const dto = {
+        currentPassword: "old-password",
+        newPassword: "new-password",
+      };
+
+      await controller.changePassword(request, dto);
+
+      expect(authService.changePassword).toHaveBeenCalledWith(
+        3n,
+        "old-password",
+        "new-password",
+      );
     });
   });
 });

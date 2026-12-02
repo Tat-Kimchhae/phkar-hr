@@ -1,11 +1,11 @@
 export interface JwtPayload {
   sub: string;
-  role: string;
+  roles: string[];
 }
 
 export interface JwtUser {
   id: string;
-  role: string;
+  roles: string[];
 }
 
 export interface RefreshPayload {

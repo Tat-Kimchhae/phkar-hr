@@ -4,6 +4,7 @@ export interface UserRecord {
   email: string;
   password: string;
   isActive: boolean;
+  mustChangePassword: boolean;
   lastLoginAt: Date | null;
 }
 
@@ -19,5 +20,6 @@ export interface UpdateUserData {
   password?: string;
   employeeId?: bigint | null;
   isActive?: boolean;
+  mustChangePassword?: boolean;
   lastLoginAt?: Date;
 }

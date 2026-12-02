@@ -20,17 +20,76 @@ export class AuthService {
     }
 
     await this.usersRepo.update(user.id, { lastLoginAt: new Date() });
-    return this.issueTokens(user.id);
+    const roles = await this.usersRepo.findRolesByUserId(user.id);
+    return {
+      ...(await this.issueTokens(user.id, roles)),
+      mustChangePassword: user.mustChangePassword,
+    };
   }
 
-  private async issueTokens(userId: bigint) {
+  async refresh(refreshToken: string) {
+    const storedToken = await this.refreshRepo.findByHash(
+      this.tokens.hash(refreshToken),
+    );
+    if (!storedToken) throw new UnauthorizedException("Invalid refresh token");
+    if (storedToken.revokedAt) {
+      await this.refreshRepo.revokeAllForUser(storedToken.userId);
+      throw new UnauthorizedException("Invalid refresh token");
+    }
+    if (storedToken.expiresAt <= new Date()) {
+      throw new UnauthorizedException("Invalid refresh token");
+    }
+
+    const revoked = await this.refreshRepo.revoke(storedToken.id);
+    if (!revoked) {
+      await this.refreshRepo.revokeAllForUser(storedToken.userId);
+      throw new UnauthorizedException("Invalid refresh token");
+    }
+    const roles = await this.usersRepo.findRolesByUserId(storedToken.userId);
+    return this.issueTokens(storedToken.userId, roles);
+  }
+
+  async logout(userId: bigint, refreshToken: string) {
+    const storedToken = await this.refreshRepo.findByHash(
+      this.tokens.hash(refreshToken),
+    );
+    if (!storedToken || storedToken.userId !== userId) {
+      throw new UnauthorizedException("Invalid refresh token");
+    }
+
+    await this.refreshRepo.revoke(storedToken.id);
+  }
+
+  async changePassword(
+    userId: bigint,
+    currentPassword: string,
+    newPassword: string,
+  ) {
+    const user = await this.usersRepo.findById(userId);
+    if (
+      !user ||
+      !user.isActive ||
+      !(await bcrypt.compare(currentPassword, user.password))
+    ) {
+      throw new UnauthorizedException("Invalid credentials");
+    }
+
+    const password = await bcrypt.hash(newPassword, 12);
+    await this.usersRepo.update(userId, {
+      password,
+      mustChangePassword: false,
+    });
+    await this.refreshRepo.revokeAllForUser(userId);
+  }
+
+  private async issueTokens(userId: bigint, roles: string[]) {
     const refreshToken = this.tokens.generateRefresh();
     await this.refreshRepo.create({
       userId,
       tokenHash: this.tokens.hash(refreshToken),
       expiresAt: this.tokens.refreshExpiresAt(),
     });
-    const accessToken = await this.tokens.signAccess(userId);
+    const accessToken = await this.tokens.signAccess(userId, roles);
     return { accessToken, refreshToken };
   }
 }

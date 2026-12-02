@@ -19,11 +19,12 @@ export class RefreshTokensRepository implements RefreshTokensContract {
     return this.prisma.refreshToken.findUnique({ where: { tokenHash } });
   }
 
-  async revoke(id: bigint): Promise<void> {
-    await this.prisma.refreshToken.updateMany({
+  async revoke(id: bigint): Promise<boolean> {
+    const result = await this.prisma.refreshToken.updateMany({
       where: { id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    return result.count === 1;
   }
 
   async revokeAllForUser(userId: bigint): Promise<void> {
