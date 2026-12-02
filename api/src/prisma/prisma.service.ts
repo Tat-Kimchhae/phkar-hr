@@ -5,7 +5,6 @@ import { PrismaClient } from "../../generated/prisma/client.js";
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor() {
-    console.log("DB URL:", process.env.DATABASE_URL?.slice(0, 30));
     super({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
   }
 

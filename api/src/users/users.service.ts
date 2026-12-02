@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -15,9 +16,14 @@ export class UsersService {
     private readonly refreshRepo: RefreshTokensContract,
   ) {}
 
-  async resetPassword(userId: bigint, temporaryPassword: string) {
+  async resetPassword(actorRoles: string[], userId: bigint, temporaryPassword: string) {
     const user = await this.usersRepo.findById(userId);
     if (!user) throw new NotFoundException("User not found");
+
+    const targetRoles = await this.usersRepo.findRolesByUserId(userId);
+    if (targetRoles.includes("admin") && !actorRoles.includes("admin")) {
+      throw new ForbiddenException();
+    }
 
     const password = await bcrypt.hash(temporaryPassword, 12);
     await this.usersRepo.update(userId, {
@@ -28,10 +34,7 @@ export class UsersService {
   }
 
   async replaceRoles(userId: bigint, roleNames: string[]) {
-    const result = await this.usersRepo.replaceRoles(
-      userId,
-      [...new Set(roleNames)],
-    );
+    const result = await this.usersRepo.replaceRoles(userId, [...new Set(roleNames)]);
     if (result === "user_not_found") {
       throw new NotFoundException("User not found");
     }
