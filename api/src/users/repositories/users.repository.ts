@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import {
   ReplaceRolesResult,
+  UserScopeContext,
   UsersContract,
 } from "../contracts/users.contract.js";
 import {
@@ -20,6 +21,22 @@ export class PrismaUsersRepository implements UsersContract {
 
   findById(id: bigint): Promise<UserRecord | null> {
     return this.prisma.user.findUnique({ where: { id } });
+  }
+
+  async findScopeContextByUserId(
+    userId: bigint,
+  ): Promise<UserScopeContext | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        employee: { select: { id: true, companyId: true } },
+      },
+    });
+    if (!user?.employee) return null;
+    return {
+      employeeId: user.employee.id,
+      companyId: user.employee.companyId,
+    };
   }
 
   async findRolesByUserId(userId: bigint): Promise<string[]> {

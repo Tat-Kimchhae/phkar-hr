@@ -4,6 +4,7 @@ import { PrismaUsersRepository } from "./users.repository.js";
 
 describe("PrismaUsersRepository", () => {
   const update = jest.fn<(...args: any[]) => any>();
+  const findUnique = jest.fn<(...args: any[]) => any>();
   const findMany = jest.fn<(...args: any[]) => any>();
   const transaction = {
     user: { findUnique: jest.fn<(...args: any[]) => any>() },
@@ -22,7 +23,7 @@ describe("PrismaUsersRepository", () => {
   beforeEach(() => {
     jest.resetAllMocks();
     repository = new PrismaUsersRepository({
-      user: { update },
+      user: { update, findUnique },
       roleUser: { findMany },
       $transaction,
     } as unknown as PrismaService);
@@ -51,6 +52,27 @@ describe("PrismaUsersRepository", () => {
       where: { userId: 1n },
       select: { role: { select: { name: true } } },
     });
+  });
+
+  it("finds employee and company context for scope resolution", async () => {
+    findUnique.mockResolvedValue({
+      employee: { id: 4n, companyId: 7n },
+    });
+
+    await expect(repository.findScopeContextByUserId(1n)).resolves.toEqual({
+      employeeId: 4n,
+      companyId: 7n,
+    });
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { id: 1n },
+      select: { employee: { select: { id: true, companyId: true } } },
+    });
+  });
+
+  it("returns null when the user has no employee", async () => {
+    findUnique.mockResolvedValue({ employee: null });
+
+    await expect(repository.findScopeContextByUserId(1n)).resolves.toBeNull();
   });
 
   it("replaces role rows inside a transaction", async () => {

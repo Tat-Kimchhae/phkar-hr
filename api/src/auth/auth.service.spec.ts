@@ -71,9 +71,7 @@ describe("AuthService", () => {
       mustChangePassword: false,
     });
     expect(result).not.toHaveProperty("password");
-    expect(refreshRepo.create).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: 1n, tokenHash: "hashed" }),
-    );
+    expect(refreshRepo.create).toHaveBeenCalledWith(expect.objectContaining({ userId: 1n, tokenHash: "hashed" }));
     expect(tokens.signAccess).toHaveBeenCalledWith(1n, ["admin"]);
     expect(usersRepo.update).toHaveBeenCalledWith(1n, {
       lastLoginAt: expect.any(Date),
@@ -81,9 +79,7 @@ describe("AuthService", () => {
   });
 
   it("returns the user's forced password change status", async () => {
-    usersRepo.findByEmail.mockResolvedValue(
-      await makeUser({ mustChangePassword: true }),
-    );
+    usersRepo.findByEmail.mockResolvedValue(await makeUser({ mustChangePassword: true }));
     usersRepo.findRolesByUserId.mockResolvedValue([]);
     tokens.generateRefresh.mockReturnValue("raw-refresh");
     tokens.hash.mockReturnValue("hashed");
@@ -97,26 +93,18 @@ describe("AuthService", () => {
 
   it("rejects a wrong password", async () => {
     usersRepo.findByEmail.mockResolvedValue(await makeUser());
-    await expect(service.login("a@b.com", "wrong")).rejects.toBeInstanceOf(
-      UnauthorizedException,
-    );
+    await expect(service.login("a@b.com", "wrong")).rejects.toBeInstanceOf(UnauthorizedException);
     expect(refreshRepo.create).not.toHaveBeenCalled();
   });
 
   it("rejects an unknown email", async () => {
     usersRepo.findByEmail.mockResolvedValue(null);
-    await expect(service.login("x@y.com", "secret")).rejects.toBeInstanceOf(
-      UnauthorizedException,
-    );
+    await expect(service.login("x@y.com", "secret")).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   it("rejects an inactive user", async () => {
-    usersRepo.findByEmail.mockResolvedValue(
-      await makeUser({ isActive: false }),
-    );
-    await expect(service.login("a@b.com", "secret")).rejects.toBeInstanceOf(
-      UnauthorizedException,
-    );
+    usersRepo.findByEmail.mockResolvedValue(await makeUser({ isActive: false }));
+    await expect(service.login("a@b.com", "secret")).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
   describe("refresh", () => {
@@ -133,6 +121,7 @@ describe("AuthService", () => {
       tokens.hash.mockReturnValue("hashed");
       refreshRepo.findByHash.mockResolvedValue(savedToken());
       refreshRepo.revoke.mockResolvedValue(true);
+      usersRepo.findById.mockResolvedValue({ id: 1n, isActive: true });
       usersRepo.findRolesByUserId.mockResolvedValue(["hr"]);
       refreshRepo.create.mockResolvedValue({});
       tokens.generateRefresh.mockReturnValue("new-refresh");
@@ -147,51 +136,35 @@ describe("AuthService", () => {
       });
       expect(refreshRepo.findByHash).toHaveBeenCalledWith("hashed");
       expect(refreshRepo.revoke).toHaveBeenCalledWith(2n);
-      expect(refreshRepo.create).toHaveBeenCalledWith(
-        expect.objectContaining({ userId: 1n, tokenHash: "hashed" }),
-      );
+      expect(refreshRepo.create).toHaveBeenCalledWith(expect.objectContaining({ userId: 1n, tokenHash: "hashed" }));
       expect(tokens.signAccess).toHaveBeenCalledWith(1n, ["hr"]);
     });
 
     it("rejects an expired refresh token", async () => {
-      refreshRepo.findByHash.mockResolvedValue(
-        savedToken({ expiresAt: new Date(Date.now() - 1) }),
-      );
+      refreshRepo.findByHash.mockResolvedValue(savedToken({ expiresAt: new Date(Date.now() - 1) }));
 
-      await expect(service.refresh("old-refresh")).rejects.toBeInstanceOf(
-        UnauthorizedException,
-      );
+      await expect(service.refresh("old-refresh")).rejects.toBeInstanceOf(UnauthorizedException);
       expect(refreshRepo.revoke).not.toHaveBeenCalled();
       expect(refreshRepo.create).not.toHaveBeenCalled();
     });
 
     it("rejects a revoked refresh token", async () => {
-      refreshRepo.findByHash.mockResolvedValue(
-        savedToken({ revokedAt: new Date() }),
-      );
+      refreshRepo.findByHash.mockResolvedValue(savedToken({ revokedAt: new Date() }));
 
-      await expect(service.refresh("revoked")).rejects.toBeInstanceOf(
-        UnauthorizedException,
-      );
+      await expect(service.refresh("revoked")).rejects.toBeInstanceOf(UnauthorizedException);
     });
 
     it("rejects a missing refresh token", async () => {
       refreshRepo.findByHash.mockResolvedValue(null);
 
-      await expect(service.refresh("unknown")).rejects.toBeInstanceOf(
-        UnauthorizedException,
-      );
+      await expect(service.refresh("unknown")).rejects.toBeInstanceOf(UnauthorizedException);
       expect(refreshRepo.revokeAllForUser).not.toHaveBeenCalled();
     });
 
     it("revokes all user tokens when a revoked token is reused", async () => {
-      refreshRepo.findByHash.mockResolvedValue(
-        savedToken({ revokedAt: new Date() }),
-      );
+      refreshRepo.findByHash.mockResolvedValue(savedToken({ revokedAt: new Date() }));
 
-      await expect(service.refresh("reused")).rejects.toBeInstanceOf(
-        UnauthorizedException,
-      );
+      await expect(service.refresh("reused")).rejects.toBeInstanceOf(UnauthorizedException);
       expect(refreshRepo.revokeAllForUser).toHaveBeenCalledWith(1n);
       expect(refreshRepo.create).not.toHaveBeenCalled();
     });
@@ -199,11 +172,17 @@ describe("AuthService", () => {
     it("rejects a token when another request already rotated it", async () => {
       refreshRepo.revoke.mockResolvedValue(false);
 
-      await expect(service.refresh("racing-refresh")).rejects.toBeInstanceOf(
-        UnauthorizedException,
-      );
+      await expect(service.refresh("racing-refresh")).rejects.toBeInstanceOf(UnauthorizedException);
       expect(refreshRepo.revokeAllForUser).toHaveBeenCalledWith(1n);
       expect(refreshRepo.create).not.toHaveBeenCalled();
+    });
+
+    it("rejects and revokes all tokens when the user is inactive", async () => {
+      usersRepo.findById.mockResolvedValue({ id: 1n, isActive: false });
+
+      await expect(service.refresh("old-refresh")).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(refreshRepo.revokeAllForUser).toHaveBeenCalledWith(1n);
+      expect(refreshRepo.revoke).not.toHaveBeenCalled();
     });
   });
 
@@ -231,9 +210,7 @@ describe("AuthService", () => {
         revokedAt: null,
       });
 
-      await expect(service.logout(1n, "refresh")).rejects.toBeInstanceOf(
-        UnauthorizedException,
-      );
+      await expect(service.logout(1n, "refresh")).rejects.toBeInstanceOf(UnauthorizedException);
       expect(refreshRepo.revoke).not.toHaveBeenCalled();
     });
   });
@@ -242,9 +219,9 @@ describe("AuthService", () => {
     it("rejects an incorrect current password", async () => {
       usersRepo.findById.mockResolvedValue(await makeUser());
 
-      await expect(
-        service.changePassword(1n, "incorrect", "new-password"),
-      ).rejects.toBeInstanceOf(UnauthorizedException);
+      await expect(service.changePassword(1n, "incorrect", "new-password")).rejects.toBeInstanceOf(
+        UnauthorizedException,
+      );
       expect(usersRepo.update).not.toHaveBeenCalled();
       expect(refreshRepo.revokeAllForUser).not.toHaveBeenCalled();
     });
@@ -252,19 +229,13 @@ describe("AuthService", () => {
     it("updates the password, clears the forced-change flag, and revokes tokens", async () => {
       usersRepo.findById.mockResolvedValue(await makeUser());
 
-      await expect(
-        service.changePassword(1n, "secret", "new-password"),
-      ).resolves.toBeUndefined();
+      await expect(service.changePassword(1n, "secret", "new-password")).resolves.toBeUndefined();
 
-      expect(usersRepo.update).toHaveBeenCalledWith(
-        1n,
-        expect.objectContaining({ mustChangePassword: false }),
-      );
+      expect(usersRepo.update).toHaveBeenCalledWith(1n, expect.objectContaining({ mustChangePassword: false }));
       const updateData = usersRepo.update.mock.calls[0][1] as {
         password: string;
       };
-      await expect(bcrypt.compare("new-password", updateData.password)).resolves
-        .toBe(true);
+      await expect(bcrypt.compare("new-password", updateData.password)).resolves.toBe(true);
       expect(refreshRepo.revokeAllForUser).toHaveBeenCalledWith(1n);
     });
   });

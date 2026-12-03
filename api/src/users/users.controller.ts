@@ -24,7 +24,7 @@ export class UsersController {
     @Param("id", ParseBigIntPipe) id: bigint,
     @Body() dto: ResetPasswordDto,
   ): Promise<void> {
-    await this.usersService.resetPassword(req.user.roles, id, dto.temporaryPassword);
+    await this.usersService.resetPassword(req.user, id, dto.temporaryPassword);
   }
 
   @Put(":id/roles")

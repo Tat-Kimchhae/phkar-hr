@@ -7,21 +7,34 @@ import {
 } from "@nestjs/common";
 import * as bcrypt from "bcrypt";
 import { RefreshTokensContract } from "../auth/contracts/refresh-tokens.contract.js";
+import { DataScopeService } from "../data-scope/data-scope.service.js";
+import { scopeIncludesEmployee } from "../data-scope/data-scope.types.js";
 import { UsersContract } from "./contracts/users.contract.js";
+import { JwtUser } from "../common/types/jwt.types.js";
 
 @Injectable()
 export class UsersService {
   constructor(
     private readonly usersRepo: UsersContract,
     private readonly refreshRepo: RefreshTokensContract,
+    private readonly dataScopeService: DataScopeService,
   ) {}
 
-  async resetPassword(actorRoles: string[], userId: bigint, temporaryPassword: string) {
+  async resetPassword(actor: JwtUser, userId: bigint, temporaryPassword: string) {
     const user = await this.usersRepo.findById(userId);
     if (!user) throw new NotFoundException("User not found");
 
+    const scope = await this.dataScopeService.resolve(actor);
+    const targetContext = await this.usersRepo.findScopeContextByUserId(userId);
+    const isInScope =
+      targetContext &&
+      (scope.kind === "all"
+        ? targetContext.companyId === scope.companyId
+        : scopeIncludesEmployee(scope, targetContext.employeeId));
+    if (!isInScope) throw new ForbiddenException();
+
     const targetRoles = await this.usersRepo.findRolesByUserId(userId);
-    if (targetRoles.includes("admin") && !actorRoles.includes("admin")) {
+    if (targetRoles.includes("admin") && !actor.roles.includes("admin")) {
       throw new ForbiddenException();
     }
 

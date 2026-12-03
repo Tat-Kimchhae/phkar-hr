@@ -10,9 +10,17 @@ export type ReplaceRolesResult =
   | "unknown_roles"
   | "last_admin";
 
+export interface UserScopeContext {
+  employeeId: bigint;
+  companyId: bigint;
+}
+
 export abstract class UsersContract {
   abstract findByEmail(email: string): Promise<UserRecord | null>;
   abstract findById(id: bigint): Promise<UserRecord | null>;
+  abstract findScopeContextByUserId(
+    userId: bigint,
+  ): Promise<UserScopeContext | null>;
   abstract findRolesByUserId(userId: bigint): Promise<string[]>;
   abstract replaceRoles(
     userId: bigint,
