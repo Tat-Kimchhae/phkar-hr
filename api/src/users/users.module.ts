@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { forwardRef, Module } from "@nestjs/common";
 import { JwtModule } from "@nestjs/jwt";
 import { RefreshTokensContract } from "../auth/contracts/refresh-tokens.contract.js";
 import { RefreshTokensRepository } from "../auth/repositories/refresh-tokens.repository.js";
@@ -11,7 +11,7 @@ import { UsersService } from "./users.service.js";
 import { DataScopeModule } from "../data-scope/data-scope.module.js";
 
 @Module({
-  imports: [JwtModule.register({}), DataScopeModule],
+  imports: [JwtModule.register({}), forwardRef(() => DataScopeModule)],
   controllers: [UsersController],
   providers: [
     UsersService,
@@ -20,5 +20,6 @@ import { DataScopeModule } from "../data-scope/data-scope.module.js";
     { provide: UsersContract, useClass: PrismaUsersRepository },
     { provide: RefreshTokensContract, useClass: RefreshTokensRepository },
   ],
+  exports: [UsersContract],
 })
 export class UsersModule {}

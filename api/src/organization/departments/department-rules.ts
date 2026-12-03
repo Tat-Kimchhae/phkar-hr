@@ -50,7 +50,7 @@ export async function assertParent(
   });
   if (!parent) throw new NotFoundException("Parent department not found");
 }
-
+ 
 export async function assertNoParentLoop(
   prisma: PrismaService,
   companyId: bigint,
