@@ -1,3 +1,4 @@
+import { ConflictException } from "@nestjs/common";
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { PrismaEmployeesRepository } from "./employees.repository.js";
@@ -15,7 +16,11 @@ describe("PrismaEmployeesRepository", () => {
       update: jest.fn<(...args: any[]) => any>(),
     },
     role: { findUnique: jest.fn<(...args: any[]) => any>() },
-    roleUser: { create: jest.fn<(...args: any[]) => any>() },
+    roleUser: {
+      create: jest.fn<(...args: any[]) => any>(),
+      findFirst: jest.fn<(...args: any[]) => any>(),
+      count: jest.fn<(...args: any[]) => any>(),
+    },
     refreshToken: { updateMany: jest.fn<(...args: any[]) => any>() },
   };
   const $transaction = jest.fn<(...args: any[]) => any>();
@@ -85,6 +90,42 @@ describe("PrismaEmployeesRepository", () => {
     expect(transaction.refreshToken.updateMany).toHaveBeenCalledWith({
       where: { userId: 4n, revokedAt: null },
       data: { revokedAt: expect.any(Date) },
+    });
+  });
+
+  it("does not terminate the only active admin", async () => {
+    transaction.employee.findFirst.mockResolvedValue({ id: 3n, user: { id: 4n } });
+    transaction.roleUser.findFirst.mockResolvedValue({ id: 6n });
+    transaction.roleUser.count.mockResolvedValue(0);
+
+    await expect(
+      repository.terminate(3n, 7n, new Date("2026-02-01"), "Resigned"),
+    ).rejects.toThrow(new ConflictException("Cannot terminate the last admin"));
+
+    expect(transaction.employee.update).not.toHaveBeenCalled();
+    expect(transaction.user.update).not.toHaveBeenCalled();
+    expect(transaction.refreshToken.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("terminates an admin when another active company admin exists", async () => {
+    transaction.employee.findFirst.mockResolvedValue({ id: 3n, user: { id: 4n } });
+    transaction.roleUser.findFirst.mockResolvedValue({ id: 6n });
+    transaction.roleUser.count.mockResolvedValue(1);
+    transaction.employee.update.mockResolvedValue({ id: 3n, status: "TERMINATED" });
+
+    await expect(
+      repository.terminate(3n, 7n, new Date("2026-02-01"), "Resigned"),
+    ).resolves.toMatchObject({ status: "TERMINATED" });
+
+    expect(transaction.roleUser.count).toHaveBeenCalledWith({
+      where: {
+        userId: { not: 4n },
+        role: { name: "admin" },
+        user: { isActive: true, employee: { companyId: 7n } },
+      },
+    });
+    expect(transaction.user.update).toHaveBeenCalledWith({
+      where: { id: 4n }, data: { isActive: false },
     });
   });
 });

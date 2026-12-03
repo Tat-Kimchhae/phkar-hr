@@ -83,6 +83,17 @@ export class PositionsService {
   async update(user: JwtUser, id: bigint, dto: PositionDto) {
     const companyId = await this.companyId(user);
     const departmentId = BigInt(dto.departmentId);
+    const existing = await this.prisma.position.findFirst({
+      where: { id, department: { branch: { companyId } } },
+      select: { id: true, departmentId: true },
+    });
+    if (!existing) throw new NotFoundException("Position not found");
+    if (departmentId !== existing.departmentId) {
+      const employees = await this.prisma.employee.count({ where: { positionId: id, companyId } });
+      if (employees) {
+        throw new ConflictException("Position has employees; reassign them first");
+      }
+    }
     await this.assertDepartment(companyId, departmentId);
     const result = await unique(() => this.prisma.position.updateMany({
       where: { id, department: { branch: { companyId } } },

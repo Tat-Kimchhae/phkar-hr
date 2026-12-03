@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import { Employee } from "../../../generated/prisma/client.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import {
@@ -95,6 +95,27 @@ export class PrismaEmployeesRepository implements EmployeesContract {
         select: { id: true, user: { select: { id: true } } },
       });
       if (!employee) return null;
+      if (employee.user) {
+        const isAdmin = await transaction.roleUser.findFirst({
+          where: { userId: employee.user.id, role: { name: "admin" } },
+          select: { id: true },
+        });
+        if (isAdmin) {
+          const otherActiveAdmins = await transaction.roleUser.count({
+            where: {
+              userId: { not: employee.user.id },
+              role: { name: "admin" },
+              user: {
+                isActive: true,
+                employee: { companyId },
+              },
+            },
+          });
+          if (!otherActiveAdmins) {
+            throw new ConflictException("Cannot terminate the last admin");
+          }
+        }
+      }
       const updated = await transaction.employee.update({
         where: { id },
         data: { status: "TERMINATED", terminationDate, terminationReason },
