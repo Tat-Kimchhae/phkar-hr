@@ -6,18 +6,27 @@ import { PrismaModule } from "../prisma/prisma.module.js";
 import { UsersModule } from "../users/users.module.js";
 import { RolesGuard } from "../users/guards/roles.guard.js";
 import { AttendanceContract } from "./contracts/attendance.contract.js";
+import { AttendanceCorrectionsContract } from "./contracts/attendance-corrections.contract.js";
 import { AttendanceController } from "./attendance.controller.js";
 import { AttendanceService } from "./attendance.service.js";
+import { AttendanceCorrectionsController } from "./attendance-corrections.controller.js";
+import { AttendanceCorrectionsService } from "./attendance-corrections.service.js";
 import { PrismaAttendanceRepository } from "./repositories/attendance.repository.js";
+import { PrismaAttendanceCorrectionsRepository } from "./repositories/attendance-corrections.repository.js";
 
 @Module({
   imports: [JwtModule.register({}), PrismaModule, DataScopeModule, UsersModule],
-  controllers: [AttendanceController],
+  controllers: [AttendanceController, AttendanceCorrectionsController],
   providers: [
     JwtAuthGuard,
     RolesGuard,
     AttendanceService,
+    AttendanceCorrectionsService,
     { provide: AttendanceContract, useClass: PrismaAttendanceRepository },
+    {
+      provide: AttendanceCorrectionsContract,
+      useClass: PrismaAttendanceCorrectionsRepository,
+    },
   ],
 })
 export class AttendanceModule {}
