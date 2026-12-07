@@ -4,8 +4,9 @@ import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
 import { OrganizationModule } from "./organization/organization.module.js";
 import { EmployeesModule } from "./employees/employees.module.js";
+import { LeaveModule } from "./leave/leave.module.js";
 
 @Module({
-  imports: [PrismaModule, AuthModule, UsersModule, OrganizationModule, EmployeesModule],
+  imports: [PrismaModule, AuthModule, UsersModule, OrganizationModule, EmployeesModule, LeaveModule],
 })
 export class AppModule {}
