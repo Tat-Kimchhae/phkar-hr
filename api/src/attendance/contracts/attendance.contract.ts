@@ -17,6 +17,39 @@ export type AttendanceLogRecord = Pick<
   | "gpsAccuracyM"
 >;
 
+export type AttendanceListItem = AttendanceLogRecord & {
+  employee: {
+    employeeNo: string;
+    firstName: string;
+    lastName: string;
+    firstNameKh: string;
+    lastNameKh: string;
+    departmentId: bigint;
+    branchId: bigint;
+  };
+};
+
+export interface AttendanceListQuery {
+  companyId: bigint;
+  employeeIds?: bigint[];
+  employeeId?: bigint;
+  branchId?: bigint;
+  departmentId?: bigint;
+  status?: AttendanceLogStatus;
+  from?: Date;
+  to?: Date;
+  page: number;
+  limit: number;
+}
+
+export interface MyAttendanceListFilter {
+  status?: AttendanceLogStatus;
+  from?: Date;
+  to?: Date;
+  page: number;
+  limit: number;
+}
+
 export interface CheckInData {
   employeeId: bigint;
   locationId: bigint;
@@ -44,6 +77,14 @@ export interface SystemAttendanceLogData {
 }
 
 export abstract class AttendanceContract {
+  abstract list(query: AttendanceListQuery): Promise<{
+    logs: AttendanceListItem[];
+    total: number;
+  }>;
+  abstract listMine(
+    employeeId: bigint,
+    filter: MyAttendanceListFilter,
+  ): Promise<{ logs: AttendanceLogRecord[]; total: number }>;
   abstract findBranchLocations(employeeId: bigint): Promise<{
     id: bigint;
     name: string;

@@ -1,10 +1,14 @@
 import { Injectable } from "@nestjs/common";
+import { Prisma } from "../../../generated/prisma/client.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import {
+  AttendanceListItem,
+  AttendanceListQuery,
   AttendanceContract,
   AttendanceLogRecord,
   CheckInData,
   CheckOutData,
+  MyAttendanceListFilter,
   SystemAttendanceLogData,
 } from "../contracts/attendance.contract.js";
 import { settingStartMinutes } from "../attendance-rules.js";
@@ -21,10 +25,68 @@ const logSelection = {
   gpsAccuracyM: true,
 } as const;
 
+const listSelection = {
+  ...logSelection,
+  employee: {
+    select: {
+      employeeNo: true,
+      firstName: true,
+      lastName: true,
+      firstNameKh: true,
+      lastNameKh: true,
+      departmentId: true,
+      branchId: true,
+    },
+  },
+} as const;
+
 @Injectable()
 export class PrismaAttendanceRepository extends AttendanceContract {
   constructor(private readonly prisma: PrismaService) {
     super();
+  }
+
+  async list(query: AttendanceListQuery) {
+    const where: Prisma.AttendanceLogWhereInput = {
+      employee: {
+        companyId: query.companyId,
+        ...(query.branchId !== undefined ? { branchId: query.branchId } : {}),
+        ...(query.departmentId !== undefined ? { departmentId: query.departmentId } : {}),
+      },
+      ...(query.employeeIds ? { employeeId: { in: query.employeeIds } } : {}),
+      ...(query.employeeId !== undefined ? { employeeId: query.employeeId } : {}),
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.from || query.to ? {
+        workDate: {
+          ...(query.from ? { gte: query.from } : {}),
+          ...(query.to ? { lte: query.to } : {}),
+        },
+      } : {}),
+    };
+    return this.findMany<AttendanceListItem[]>(
+      where,
+      query.page,
+      query.limit,
+      listSelection,
+    );
+  }
+
+  listMine(employeeId: bigint, filter: MyAttendanceListFilter) {
+    return this.findMany<AttendanceLogRecord[]>(
+      {
+        employeeId,
+        ...(filter.status ? { status: filter.status } : {}),
+        ...(filter.from || filter.to ? {
+          workDate: {
+            ...(filter.from ? { gte: filter.from } : {}),
+            ...(filter.to ? { lte: filter.to } : {}),
+          },
+        } : {}),
+      },
+      filter.page,
+      filter.limit,
+      logSelection,
+    );
   }
 
   async findBranchLocations(employeeId: bigint) {
@@ -166,5 +228,27 @@ export class PrismaAttendanceRepository extends AttendanceContract {
       skipDuplicates: true,
     });
     return result.count;
+  }
+
+  private async findMany<T extends AttendanceLogRecord[] | AttendanceListItem[]>(
+    where: Prisma.AttendanceLogWhereInput,
+    page: number,
+    limit: number,
+    select: typeof logSelection | typeof listSelection,
+  ): Promise<{ logs: T; total: number }> {
+    const [logs, total] = await this.prisma.$transaction([
+      this.prisma.attendanceLog.findMany({
+        where,
+        select,
+        orderBy: [{ workDate: "desc" }, { employeeId: "asc" }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.attendanceLog.count({ where }),
+    ]);
+    return {
+      logs: logs as T,
+      total,
+    };
   }
 }

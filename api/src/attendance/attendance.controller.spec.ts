@@ -9,4 +9,10 @@ describe("AttendanceController", () => {
     expect(reflector.get(ROLES_KEY, AttendanceController.prototype.markAbsent))
       .toEqual(["admin", "hr"]);
   });
+
+  it("does not restrict list and mine by role metadata", () => {
+    const reflector = new Reflector();
+    expect(reflector.get(ROLES_KEY, AttendanceController.prototype.list)).toBeUndefined();
+    expect(reflector.get(ROLES_KEY, AttendanceController.prototype.mine)).toBeUndefined();
+  });
 });

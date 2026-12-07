@@ -4,11 +4,13 @@ import {
   ForbiddenException,
   Injectable,
 } from "@nestjs/common";
+import { DataScopeService } from "../data-scope/data-scope.service.js";
 import type { JwtUser } from "../common/types/jwt.types.js";
 import { UsersContract } from "../users/contracts/users.contract.js";
 import { AttendanceContract } from "./contracts/attendance.contract.js";
+import { AttendanceQueryDto, MyAttendanceQueryDto } from "./dto/attendance-query.dto.js";
 import { CheckInDto } from "./dto/check-in.dto.js";
-import { serializeAttendanceLog } from "./attendance-mappers.js";
+import { serializeAttendanceListItem, serializeAttendanceLog } from "./attendance-mappers.js";
 import {
   findContainingLocation,
   isWorkingDay,
@@ -22,7 +24,62 @@ export class AttendanceService {
   constructor(
     private readonly attendance: AttendanceContract,
     private readonly users: UsersContract,
+    private readonly dataScope: DataScopeService,
   ) {}
+
+  async list(actor: JwtUser, filter: AttendanceQueryDto) {
+    const [context, scope] = await Promise.all([
+      this.context(actor),
+      this.dataScope.resolve(actor),
+    ]);
+    if (filter.from && filter.to && filter.from > filter.to) {
+      throw new BadRequestException("from must be on or before to");
+    }
+    const employeeId = filter.employeeId ? BigInt(filter.employeeId) : undefined;
+    const result = await this.attendance.list({
+      companyId: context.companyId,
+      ...(scope.kind === "all" ? {} : { employeeIds: scope.employeeIds }),
+      ...(scope.kind === "all" && employeeId !== undefined ? { employeeId } : {}),
+      ...(scope.kind !== "all" && employeeId !== undefined
+        ? { employeeIds: scope.employeeIds.filter((id) => id === employeeId) }
+        : {}),
+      ...(filter.branchId ? { branchId: BigInt(filter.branchId) } : {}),
+      ...(filter.departmentId ? { departmentId: BigInt(filter.departmentId) } : {}),
+      ...(filter.status ? { status: filter.status } : {}),
+      ...(filter.from ? { from: new Date(`${filter.from}T00:00:00.000Z`) } : {}),
+      ...(filter.to ? { to: new Date(`${filter.to}T00:00:00.000Z`) } : {}),
+      page: filter.page,
+      limit: filter.limit,
+    });
+    return {
+      logs: result.logs.map(serializeAttendanceListItem),
+      total: result.total,
+      page: filter.page,
+      limit: filter.limit,
+    };
+  }
+
+  async mine(actor: JwtUser, filter: MyAttendanceQueryDto) {
+    const context = await this.context(actor);
+    const from = filter.from ? new Date(`${filter.from}T00:00:00.000Z`) : undefined;
+    const to = filter.to ? new Date(`${filter.to}T00:00:00.000Z`) : undefined;
+    if (from && to && from > to) {
+      throw new BadRequestException("from must be on or before to");
+    }
+    const result = await this.attendance.listMine(context.employeeId, {
+      ...(filter.status ? { status: filter.status } : {}),
+      ...(from ? { from } : {}),
+      ...(to ? { to } : {}),
+      page: filter.page,
+      limit: filter.limit,
+    });
+    return {
+      logs: result.logs.map(serializeAttendanceLog),
+      total: result.total,
+      page: filter.page,
+      limit: filter.limit,
+    };
+  }
 
   async checkIn(actor: JwtUser, dto: CheckInDto) {
     const context = await this.context(actor);
