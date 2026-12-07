@@ -9,6 +9,8 @@ export interface LeaveRequestData {
   leaveTypeId: bigint;
   startDate: Date;
   endDate: Date;
+  startHalf: boolean;
+  endHalf: boolean;
   days: number;
   reason?: string;
   attachmentPath?: string;
@@ -28,7 +30,7 @@ export interface LeaveRequestListQuery {
 export type LeaveRequestRecord = Pick<
   LeaveRequest,
   "id" | "employeeId" | "leaveTypeId" | "startDate" | "endDate" | "days" |
-  "reason" | "attachmentPath" | "status" | "createdAt"
+  "startHalf" | "endHalf" | "reason" | "attachmentPath" | "status" | "createdAt"
 > & { leaveType: Pick<LeaveType, "id" | "name"> };
 
 export type LeaveRequestDetail = LeaveRequestRecord & {
@@ -52,9 +54,28 @@ export interface LeaveRequestTransaction {
   createRequest(data: LeaveRequestData): Promise<LeaveRequestRecord>;
 }
 
+export interface LeaveDecisionTransaction {
+  lockRequest(id: bigint): Promise<(LeaveRequestDetail & { leaveTypeId: bigint }) | null>;
+  lockBalance(
+    employeeId: bigint,
+    leaveTypeId: bigint,
+    year: number,
+  ): Promise<{ entitled: number; used: number } | null>;
+  markDecided(
+    id: bigint,
+    status: "APPROVED" | "REJECTED",
+    approvedBy: bigint,
+  ): Promise<LeaveRequestRecord>;
+  markCancelled(id: bigint): Promise<LeaveRequestRecord>;
+  addUsedDays(employeeId: bigint, leaveTypeId: bigint, year: number, days: number): Promise<void>;
+}
+
 export abstract class LeaveRequestsContract {
   abstract transaction<T>(
     work: (transaction: LeaveRequestTransaction) => Promise<T>,
+  ): Promise<T>;
+  abstract decide<T>(
+    work: (transaction: LeaveDecisionTransaction) => Promise<T>,
   ): Promise<T>;
   abstract list(query: LeaveRequestListQuery): Promise<{
     requests: LeaveRequestRecord[];

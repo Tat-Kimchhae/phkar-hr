@@ -14,6 +14,26 @@ export function countWorkingDays(startDate: Date, endDate: Date): number {
   return days;
 }
 
+export function countLeaveDays(
+  startDate: Date,
+  endDate: Date,
+  startHalf: boolean,
+  endHalf: boolean,
+): number {
+  const sameDay =
+    startDate.getUTCFullYear() === endDate.getUTCFullYear() &&
+    startDate.getUTCMonth() === endDate.getUTCMonth() &&
+    startDate.getUTCDate() === endDate.getUTCDate();
+  if (sameDay && startHalf && endHalf) {
+    throw new BadRequestException("A single day can only be one half day");
+  }
+
+  let days = countWorkingDays(startDate, endDate);
+  if (startHalf && WORKING_DAYS.includes(startDate.getUTCDay())) days -= 0.5;
+  if (endHalf && WORKING_DAYS.includes(endDate.getUTCDay())) days -= 0.5;
+  return days;
+}
+
 export function validateLeaveDates(startDate: Date, endDate: Date): void {
   const startDay = Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth(), startDate.getUTCDate());
   const endDay = Date.UTC(endDate.getUTCFullYear(), endDate.getUTCMonth(), endDate.getUTCDate());
