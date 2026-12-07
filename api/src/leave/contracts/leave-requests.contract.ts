@@ -52,9 +52,27 @@ export interface LeaveRequestTransaction {
   createRequest(data: LeaveRequestData): Promise<LeaveRequestRecord>;
 }
 
+export interface LeaveDecisionTransaction {
+  lockRequest(id: bigint): Promise<(LeaveRequestDetail & { leaveTypeId: bigint }) | null>;
+  lockBalance(
+    employeeId: bigint,
+    leaveTypeId: bigint,
+    year: number,
+  ): Promise<{ entitled: number; used: number } | null>;
+  markDecided(
+    id: bigint,
+    status: "APPROVED" | "REJECTED",
+    approvedBy: bigint,
+  ): Promise<LeaveRequestRecord>;
+  addUsedDays(employeeId: bigint, leaveTypeId: bigint, year: number, days: number): Promise<void>;
+}
+
 export abstract class LeaveRequestsContract {
   abstract transaction<T>(
     work: (transaction: LeaveRequestTransaction) => Promise<T>,
+  ): Promise<T>;
+  abstract decide<T>(
+    work: (transaction: LeaveDecisionTransaction) => Promise<T>,
   ): Promise<T>;
   abstract list(query: LeaveRequestListQuery): Promise<{
     requests: LeaveRequestRecord[];

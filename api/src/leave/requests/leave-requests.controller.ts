@@ -1,10 +1,12 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiTags } from "@nestjs/swagger";
 import { JwtAuthGuard } from "../../auth/guards/jwt-auth.guard.js";
 import { JwtUser } from "../../common/types/jwt.types.js";
+import { Roles } from "../../users/decorators/roles.decorator.js";
 import { RolesGuard } from "../../users/guards/roles.guard.js";
 import { ParseBigIntPipe } from "../../users/pipes/parse-bigint.pipe.js";
 import { CreateLeaveRequestDto } from "./dto/create-leave-request.dto.js";
+import { DecideLeaveRequestDto } from "./dto/decide-leave-request.dto.js";
 import { LeaveRequestQueryDto, MyLeaveRequestQueryDto } from "./dto/leave-request-query.dto.js";
 import { LeaveRequestsService } from "./leave-requests.service.js";
 
@@ -36,5 +38,23 @@ export class LeaveRequestsController {
   @Get(":id")
   get(@Req() req: { user: JwtUser }, @Param("id", ParseBigIntPipe) id: bigint) {
     return this.requests.get(req.user, id);
+  }
+
+  @Patch(":id/approve")
+  @Roles("admin", "hr", "manager")
+  @ApiOkResponse({ description: "Leave request approved" })
+  approve(@Req() req: { user: JwtUser }, @Param("id", ParseBigIntPipe) id: bigint) {
+    return this.requests.approve(req.user, id);
+  }
+
+  @Patch(":id/reject")
+  @Roles("admin", "hr", "manager")
+  @ApiOkResponse({ description: "Leave request rejected" })
+  reject(
+    @Req() req: { user: JwtUser },
+    @Param("id", ParseBigIntPipe) id: bigint,
+    @Body() dto?: DecideLeaveRequestDto,
+  ) {
+    return this.requests.reject(req.user, id, dto?.reason);
   }
 }

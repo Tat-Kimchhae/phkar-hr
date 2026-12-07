@@ -3,7 +3,10 @@ import { DataScopeService } from "../../data-scope/data-scope.service.js";
 import { scopeIncludesEmployee } from "../../data-scope/data-scope.types.js";
 import { JwtUser } from "../../common/types/jwt.types.js";
 import { UsersContract } from "../../users/contracts/users.contract.js";
-import { LeaveRequestListQuery, LeaveRequestsContract } from "../contracts/leave-requests.contract.js";
+import {
+  LeaveRequestListQuery,
+  LeaveRequestsContract,
+} from "../contracts/leave-requests.contract.js";
 import { serializeLeaveRequest } from "../leave-mappers.js";
 import { countWorkingDays, datesOverlap, validateLeaveDates } from "../leave-rules.js";
 import { CreateLeaveRequestDto } from "./dto/create-leave-request.dto.js";
@@ -90,6 +93,51 @@ export class LeaveRequestsService {
     const scope = await this.dataScope.resolve(actor);
     if (!scopeIncludesEmployee(scope, request.employeeId)) throw new ForbiddenException();
     return serializeLeaveRequest(request);
+  }
+
+  async decide(
+    actor: JwtUser,
+    id: bigint,
+    status: "APPROVED" | "REJECTED",
+    reason?: string,
+  ) {
+    void reason;
+    const [context, scope] = await Promise.all([
+      this.context(actor),
+      this.dataScope.resolve(actor),
+    ]);
+    const result = await this.requests.decide(async (transaction) => {
+      const request = await transaction.lockRequest(id);
+      if (!request || request.employee.companyId !== context.companyId) {
+        throw new NotFoundException("Leave request not found");
+      }
+      if (!scopeIncludesEmployee(scope, request.employeeId)) throw new ForbiddenException();
+      if (request.employeeId === context.employeeId) {
+        throw new ForbiddenException("You cannot decide your own leave request");
+      }
+      if (request.status !== "PENDING") {
+        throw new ConflictException("Leave request is no longer pending");
+      }
+      if (status === "REJECTED") {
+        return transaction.markDecided(id, status, BigInt(actor.id));
+      }
+      const year = request.startDate.getUTCFullYear();
+      const balance = await transaction.lockBalance(request.employeeId, request.leaveTypeId, year);
+      if (!balance || balance.entitled - balance.used < Number(request.days)) {
+        throw new ConflictException("Insufficient leave balance");
+      }
+      await transaction.addUsedDays(request.employeeId, request.leaveTypeId, year, Number(request.days));
+      return transaction.markDecided(id, status, BigInt(actor.id));
+    });
+    return serializeLeaveRequest(result);
+  }
+
+  approve(actor: JwtUser, id: bigint) {
+    return this.decide(actor, id, "APPROVED");
+  }
+
+  reject(actor: JwtUser, id: bigint, reason?: string) {
+    return this.decide(actor, id, "REJECTED", reason);
   }
 
   private async context(actor: JwtUser) {
