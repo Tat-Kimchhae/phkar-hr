@@ -37,6 +37,12 @@ export interface CheckOutData {
   lng: number;
 }
 
+export interface SystemAttendanceLogData {
+  employeeId: bigint;
+  workDate: Date;
+  status: "ABSENT" | "ON_LEAVE";
+}
+
 export abstract class AttendanceContract {
   abstract findBranchLocations(employeeId: bigint): Promise<{
     id: bigint;
@@ -51,4 +57,17 @@ export abstract class AttendanceContract {
   ): Promise<AttendanceLogRecord | null>;
   abstract createCheckIn(data: CheckInData): Promise<AttendanceLogRecord | null>;
   abstract setCheckOut(logId: bigint, data: CheckOutData): Promise<AttendanceLogRecord>;
+  abstract findAttendanceSettings(employeeId: bigint): Promise<{
+    startMinutes: number;
+    graceMinutes: number;
+  } | null>;
+  abstract findDayContext(companyId: bigint, workDate: Date): Promise<{
+    workWeek: string[];
+    holidayDates: Date[];
+  } | null>;
+  abstract findEmployeesWithoutLog(companyId: bigint, workDate: Date): Promise<{
+    employeeId: bigint;
+    onLeave: boolean;
+  }[]>;
+  abstract createSystemLogs(rows: SystemAttendanceLogData[]): Promise<number>;
 }

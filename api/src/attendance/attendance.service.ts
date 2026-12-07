@@ -9,7 +9,13 @@ import { UsersContract } from "../users/contracts/users.contract.js";
 import { AttendanceContract } from "./contracts/attendance.contract.js";
 import { CheckInDto } from "./dto/check-in.dto.js";
 import { serializeAttendanceLog } from "./attendance-mappers.js";
-import { findContainingLocation, MAX_ACCURACY_M, workDateFor } from "./attendance-rules.js";
+import {
+  findContainingLocation,
+  isWorkingDay,
+  MAX_ACCURACY_M,
+  resolveCheckInStatus,
+  workDateFor,
+} from "./attendance-rules.js";
 
 @Injectable()
 export class AttendanceService {
@@ -21,22 +27,52 @@ export class AttendanceService {
   async checkIn(actor: JwtUser, dto: CheckInDto) {
     const context = await this.context(actor);
     const location = await this.validateLocation(context.employeeId, dto);
-    const workDate = workDateFor(new Date());
+    const now = new Date();
+    const workDate = workDateFor(now);
+    const settings = await this.attendance.findAttendanceSettings(context.employeeId);
     const created = await this.attendance.createCheckIn({
       employeeId: context.employeeId,
       locationId: location.id,
       workDate,
-      checkIn: new Date(),
+      checkIn: now,
       lat: dto.latitude,
       lng: dto.longitude,
       accuracyM: dto.accuracyM,
       isMockLocation: false,
       ...(dto.deviceId === undefined ? {} : { deviceId: dto.deviceId }),
       method: dto.method ?? "WEB",
-      status: "PRESENT",
+      status: settings
+        ? resolveCheckInStatus(now, settings.startMinutes, settings.graceMinutes)
+        : "PRESENT",
     });
     if (!created) throw new ConflictException("Already checked in today");
     return serializeAttendanceLog(created);
+  }
+
+  async markAbsent(actor: JwtUser, workDate: Date) {
+    const context = await this.context(actor);
+    const day = await this.attendance.findDayContext(context.companyId, workDate);
+    const formattedWorkDate = workDate.toISOString().slice(0, 10);
+    if (!day || !isWorkingDay(workDate, day.workWeek, day.holidayDates)) {
+      return { workDate: formattedWorkDate, created: 0, skipped: "Not a working day" };
+    }
+    if (workDate >= workDateFor(new Date())) {
+      throw new BadRequestException("Only past dates can be marked");
+    }
+
+    const employees = await this.attendance.findEmployeesWithoutLog(context.companyId, workDate);
+    const rows = employees.map((employee) => ({
+      employeeId: employee.employeeId,
+      workDate,
+      status: employee.onLeave ? "ON_LEAVE" as const : "ABSENT" as const,
+    }));
+    const created = await this.attendance.createSystemLogs(rows);
+    return {
+      workDate: formattedWorkDate,
+      created,
+      absent: rows.filter((row) => row.status === "ABSENT").length,
+      onLeave: rows.filter((row) => row.status === "ON_LEAVE").length,
+    };
   }
 
   async checkOut(actor: JwtUser, dto: CheckInDto) {

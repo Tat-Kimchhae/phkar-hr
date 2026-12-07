@@ -29,6 +29,35 @@ export function workDateFor(now: Date): Date {
   ));
 }
 
+export function localMinutesOfDay(date: Date): number {
+  const localTime = new Date(date.getTime() + PHNOM_PENH_OFFSET_MS);
+  return localTime.getUTCHours() * 60 + localTime.getUTCMinutes();
+}
+
+export function settingStartMinutes(workStartTime: Date): number {
+  return workStartTime.getUTCHours() * 60 + workStartTime.getUTCMinutes();
+}
+
+export function resolveCheckInStatus(
+  checkIn: Date,
+  startMinutes: number,
+  graceMinutes: number,
+): "PRESENT" | "LATE" {
+  return localMinutesOfDay(checkIn) > startMinutes + graceMinutes ? "LATE" : "PRESENT";
+}
+
+export function isWorkingDay(
+  workDate: Date,
+  workWeek: string[],
+  holidayDates: Date[],
+): boolean {
+  const dayNames = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+  const dayName = dayNames[workDate.getUTCDay()];
+  if (!workWeek.includes(dayName)) return false;
+  const date = workDate.toISOString().slice(0, 10);
+  return !holidayDates.some((holidayDate) => holidayDate.toISOString().slice(0, 10) === date);
+}
+
 export function findContainingLocation(
   lat: number,
   lng: number,

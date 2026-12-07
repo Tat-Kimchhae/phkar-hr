@@ -2,7 +2,11 @@ import { describe, expect, it } from "@jest/globals";
 import {
   findContainingLocation,
   haversineMeters,
+  isWorkingDay,
+  localMinutesOfDay,
   MAX_ACCURACY_M,
+  resolveCheckInStatus,
+  settingStartMinutes,
   workDateFor,
 } from "./attendance-rules.js";
 
@@ -28,5 +32,27 @@ describe("attendance rules", () => {
       .toBe("2026-12-07T00:00:00.000Z");
     expect(workDateFor(new Date("2026-12-07T18:00:00Z")).toISOString())
       .toBe("2026-12-08T00:00:00.000Z");
+  });
+
+  it("calculates check-in status using Phnom Penh time and the grace boundary", () => {
+    expect(localMinutesOfDay(new Date("2026-12-07T01:20:00Z"))).toBe(8 * 60 + 20);
+    expect(resolveCheckInStatus(new Date("2026-12-07T01:15:00Z"), 480, 15)).toBe("PRESENT");
+    expect(resolveCheckInStatus(new Date("2026-12-07T01:16:00Z"), 480, 15)).toBe("LATE");
+    expect(resolveCheckInStatus(new Date("2026-12-07T00:00:00Z"), 480, 15)).toBe("PRESENT");
+  });
+
+  it("converts the configured work start time to minutes", () => {
+    expect(settingStartMinutes(new Date("1970-01-01T08:00:00Z"))).toBe(480);
+  });
+
+  it("resolves working days and company holidays", () => {
+    const workWeek = ["MON", "TUE", "WED", "THU", "FRI"];
+    expect(isWorkingDay(new Date("2026-12-05T00:00:00Z"), workWeek, [])).toBe(false);
+    expect(isWorkingDay(
+      new Date("2026-12-07T00:00:00Z"),
+      workWeek,
+      [new Date("2026-12-07T00:00:00Z")],
+    )).toBe(false);
+    expect(isWorkingDay(new Date("2026-12-07T00:00:00Z"), workWeek, [])).toBe(true);
   });
 });
