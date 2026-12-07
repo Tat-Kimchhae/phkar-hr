@@ -1,4 +1,7 @@
-import type { AttendanceLogRecord } from "./contracts/attendance.contract.js";
+import type {
+  AttendanceListItem,
+  AttendanceLogRecord,
+} from "./contracts/attendance.contract.js";
 
 export function serializeAttendanceLog(log: AttendanceLogRecord) {
   return {
@@ -11,5 +14,16 @@ export function serializeAttendanceLog(log: AttendanceLogRecord) {
     status: log.status,
     method: log.method,
     gpsAccuracyM: log.gpsAccuracyM === null ? null : Number(log.gpsAccuracyM),
+  };
+}
+
+export function serializeAttendanceListItem(log: AttendanceListItem) {
+  return {
+    ...serializeAttendanceLog(log),
+    employee: {
+      employeeNo: log.employee.employeeNo,
+      name: `${log.employee.firstName} ${log.employee.lastName}`,
+      nameKh: `${log.employee.lastNameKh} ${log.employee.firstNameKh}`,
+    },
   };
 }

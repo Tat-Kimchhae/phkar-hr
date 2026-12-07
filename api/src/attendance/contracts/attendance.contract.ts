@@ -17,6 +17,39 @@ export type AttendanceLogRecord = Pick<
   | "gpsAccuracyM"
 >;
 
+export type AttendanceListItem = AttendanceLogRecord & {
+  employee: {
+    employeeNo: string;
+    firstName: string;
+    lastName: string;
+    firstNameKh: string;
+    lastNameKh: string;
+    departmentId: bigint;
+    branchId: bigint;
+  };
+};
+
+export interface AttendanceListQuery {
+  companyId: bigint;
+  employeeIds?: bigint[];
+  employeeId?: bigint;
+  branchId?: bigint;
+  departmentId?: bigint;
+  status?: AttendanceLogStatus;
+  from?: Date;
+  to?: Date;
+  page: number;
+  limit: number;
+}
+
+export interface MyAttendanceListFilter {
+  status?: AttendanceLogStatus;
+  from?: Date;
+  to?: Date;
+  page: number;
+  limit: number;
+}
+
 export interface CheckInData {
   employeeId: bigint;
   locationId: bigint;
@@ -37,7 +70,21 @@ export interface CheckOutData {
   lng: number;
 }
 
+export interface SystemAttendanceLogData {
+  employeeId: bigint;
+  workDate: Date;
+  status: "ABSENT" | "ON_LEAVE";
+}
+
 export abstract class AttendanceContract {
+  abstract list(query: AttendanceListQuery): Promise<{
+    logs: AttendanceListItem[];
+    total: number;
+  }>;
+  abstract listMine(
+    employeeId: bigint,
+    filter: MyAttendanceListFilter,
+  ): Promise<{ logs: AttendanceLogRecord[]; total: number }>;
   abstract findBranchLocations(employeeId: bigint): Promise<{
     id: bigint;
     name: string;
@@ -51,4 +98,17 @@ export abstract class AttendanceContract {
   ): Promise<AttendanceLogRecord | null>;
   abstract createCheckIn(data: CheckInData): Promise<AttendanceLogRecord | null>;
   abstract setCheckOut(logId: bigint, data: CheckOutData): Promise<AttendanceLogRecord>;
+  abstract findAttendanceSettings(employeeId: bigint): Promise<{
+    startMinutes: number;
+    graceMinutes: number;
+  } | null>;
+  abstract findDayContext(companyId: bigint, workDate: Date): Promise<{
+    workWeek: string[];
+    holidayDates: Date[];
+  } | null>;
+  abstract findEmployeesWithoutLog(companyId: bigint, workDate: Date): Promise<{
+    employeeId: bigint;
+    onLeave: boolean;
+  }[]>;
+  abstract createSystemLogs(rows: SystemAttendanceLogData[]): Promise<number>;
 }
