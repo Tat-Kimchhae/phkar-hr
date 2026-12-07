@@ -2,6 +2,7 @@ import type {
   AttendanceListItem,
   AttendanceLogRecord,
 } from "./contracts/attendance.contract.js";
+import type { AttendanceCorrectionRecord } from "./contracts/attendance-corrections.contract.js";
 
 export function serializeAttendanceLog(log: AttendanceLogRecord) {
   return {
@@ -25,5 +26,21 @@ export function serializeAttendanceListItem(log: AttendanceListItem) {
       name: `${log.employee.firstName} ${log.employee.lastName}`,
       nameKh: `${log.employee.lastNameKh} ${log.employee.firstNameKh}`,
     },
+  };
+}
+
+export function serializeAttendanceCorrection(correction: AttendanceCorrectionRecord) {
+  return {
+    id: correction.id.toString(),
+    employeeId: correction.employeeId.toString(),
+    attendanceLogId: correction.attendanceLogId?.toString() ?? null,
+    workDate: correction.workDate.toISOString().slice(0, 10),
+    requestedCheckIn: correction.requestedCheckIn?.toISOString() ?? null,
+    requestedCheckOut: correction.requestedCheckOut?.toISOString() ?? null,
+    reason: correction.reason,
+    status: correction.status,
+    decidedBy: correction.decidedBy?.toString() ?? null,
+    decidedAt: correction.decidedAt?.toISOString() ?? null,
+    createdAt: correction.createdAt.toISOString(),
   };
 }
