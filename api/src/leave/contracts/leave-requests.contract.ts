@@ -9,6 +9,8 @@ export interface LeaveRequestData {
   leaveTypeId: bigint;
   startDate: Date;
   endDate: Date;
+  startHalf: boolean;
+  endHalf: boolean;
   days: number;
   reason?: string;
   attachmentPath?: string;
@@ -28,7 +30,7 @@ export interface LeaveRequestListQuery {
 export type LeaveRequestRecord = Pick<
   LeaveRequest,
   "id" | "employeeId" | "leaveTypeId" | "startDate" | "endDate" | "days" |
-  "reason" | "attachmentPath" | "status" | "createdAt"
+  "startHalf" | "endHalf" | "reason" | "attachmentPath" | "status" | "createdAt"
 > & { leaveType: Pick<LeaveType, "id" | "name"> };
 
 export type LeaveRequestDetail = LeaveRequestRecord & {
@@ -64,6 +66,7 @@ export interface LeaveDecisionTransaction {
     status: "APPROVED" | "REJECTED",
     approvedBy: bigint,
   ): Promise<LeaveRequestRecord>;
+  markCancelled(id: bigint): Promise<LeaveRequestRecord>;
   addUsedDays(employeeId: bigint, leaveTypeId: bigint, year: number, days: number): Promise<void>;
 }
 

@@ -13,7 +13,7 @@ describe("LeaveRequestsService", () => {
     findOverlappingRequest: fn(), createRequest: fn(),
   };
   const decisionTransaction = {
-    lockRequest: fn(), lockBalance: fn(), markDecided: fn(), addUsedDays: fn(),
+    lockRequest: fn(), lockBalance: fn(), markDecided: fn(), markCancelled: fn(), addUsedDays: fn(),
   };
   const requests = { transaction: fn(), decide: fn(), list: fn(), listMine: fn(), findById: fn() };
   const users = { findScopeContextByUserId: fn() };
@@ -25,7 +25,7 @@ describe("LeaveRequestsService", () => {
   const record = {
     id: 4n, employeeId: 7n, leaveTypeId: 3n,
     startDate: new Date("2026-03-06"), endDate: new Date("2026-03-09"),
-    days: 2, reason: null, attachmentPath: null, status: "PENDING",
+    startHalf: false, endHalf: false, days: 2, reason: null, attachmentPath: null, status: "PENDING",
     createdAt: new Date("2026-03-01"), leaveType: { id: 3n, name: "Annual" },
   };
   let service: LeaveRequestsService;
@@ -40,13 +40,16 @@ describe("LeaveRequestsService", () => {
     decisionTransaction.lockBalance.mockResolvedValue({ entitled: 10, used: 0 });
     decisionTransaction.markDecided.mockImplementation((_id: bigint, status: "APPROVED" | "REJECTED") =>
       Promise.resolve({ ...record, employeeId: 8n, status }));
+    decisionTransaction.markCancelled.mockImplementation(() =>
+      Promise.resolve({ ...record, status: "CANCELLED" }));
     transaction.findLeaveType.mockResolvedValue({
       id: 3n, daysPerYear: 10, maxDaysPerRequest: null, requiresAttachment: false,
     });
     transaction.ensureBalance.mockResolvedValue({ entitled: 10, used: 0 });
     transaction.sumPendingDays.mockResolvedValue(0);
     transaction.findOverlappingRequest.mockResolvedValue(null);
-    transaction.createRequest.mockResolvedValue(record);
+    transaction.createRequest.mockImplementation((data: any) =>
+      Promise.resolve({ ...record, ...data }));
     users.findScopeContextByUserId.mockResolvedValue({ employeeId: 7n, companyId: 1n });
     dataScope.resolve.mockResolvedValue({ kind: "all", companyId: 1n });
     requests.list.mockResolvedValue({ requests: [], total: 0 });
@@ -60,7 +63,7 @@ describe("LeaveRequestsService", () => {
   it("counts weekdays only and creates a pending request without balance deduction", async () => {
     const result = await service.create(actor, dto);
     expect(transaction.createRequest).toHaveBeenCalledWith(expect.objectContaining({
-      employeeId: 7n, leaveTypeId: 3n, days: 2,
+      employeeId: 7n, leaveTypeId: 3n, startHalf: false, endHalf: false, days: 2,
     }));
     expect(result.id).toBe("4");
     expect(result.days).toBe(2);
@@ -97,6 +100,32 @@ describe("LeaveRequestsService", () => {
     await expect(service.create(actor, {
       ...dto, startDate: "2026-03-07", endDate: "2026-03-08",
     })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("stores half-day flags and fractional days", async () => {
+    const halfDay = await service.create(actor, {
+      ...dto, startDate: "2026-03-06", endDate: "2026-03-06", startHalf: true,
+    });
+    expect(halfDay.days).toBe(0.5);
+    expect(halfDay.startHalf).toBe(true);
+    expect(halfDay.endHalf).toBe(false);
+    expect(transaction.createRequest).toHaveBeenCalledWith(expect.objectContaining({
+      startHalf: true, endHalf: false, days: 0.5,
+    }));
+
+    transaction.ensureBalance.mockResolvedValue({ entitled: 2.5, used: 0 });
+    const partialRange = await service.create(actor, {
+      ...dto, startDate: "2026-03-04", endDate: "2026-03-06", startHalf: true,
+    });
+    expect(partialRange.days).toBe(2.5);
+    expect(transaction.createRequest).toHaveBeenLastCalledWith(expect.objectContaining({
+      startHalf: true, endHalf: false, days: 2.5,
+    }));
+
+    transaction.ensureBalance.mockResolvedValue({ entitled: 2.49, used: 0 });
+    await expect(service.create(actor, {
+      ...dto, startDate: "2026-03-04", endDate: "2026-03-06", startHalf: true,
+    })).rejects.toBeInstanceOf(ConflictException);
   });
 
   it.each([
@@ -162,6 +191,42 @@ describe("LeaveRequestsService", () => {
     await expect(service.approve(actor, 4n)).rejects.toBeInstanceOf(ConflictException);
     expect(decisionTransaction.addUsedDays).not.toHaveBeenCalled();
     expect(decisionTransaction.markDecided).not.toHaveBeenCalled();
+  });
+
+  it("cancels the owner's pending request without changing the balance", async () => {
+    decisionTransaction.lockRequest.mockResolvedValue({
+      ...record, employeeId: 7n, employee: { companyId: 1n },
+    });
+    const result = await service.cancel(actor, 4n);
+    expect(result.status).toBe("CANCELLED");
+    expect(decisionTransaction.markCancelled).toHaveBeenCalledWith(4n);
+    expect(decisionTransaction.lockBalance).not.toHaveBeenCalled();
+    expect(decisionTransaction.addUsedDays).not.toHaveBeenCalled();
+    expect(decisionTransaction.markDecided).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["employee", actor],
+    ["admin", { ...actor, roles: ["admin"] }],
+  ])("forbids non-owner cancellation for %s", async (_role, decidingActor) => {
+    await expect(service.cancel(decidingActor, 4n)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(decisionTransaction.markCancelled).not.toHaveBeenCalled();
+  });
+
+  it("rejects cancellation for non-pending requests", async () => {
+    decisionTransaction.lockRequest.mockResolvedValue({
+      ...record, status: "APPROVED", employee: { companyId: 1n },
+    });
+    await expect(service.cancel(actor, 4n)).rejects.toThrow("Only pending requests can be cancelled");
+    expect(decisionTransaction.markCancelled).not.toHaveBeenCalled();
+  });
+
+  it("returns not found when cancelling a request from another company", async () => {
+    decisionTransaction.lockRequest.mockResolvedValue({
+      ...record, employeeId: 7n, employee: { companyId: 2n },
+    });
+    await expect(service.cancel(actor, 4n)).rejects.toBeInstanceOf(NotFoundException);
+    expect(decisionTransaction.markCancelled).not.toHaveBeenCalled();
   });
 
 });

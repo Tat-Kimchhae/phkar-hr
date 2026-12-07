@@ -57,4 +57,10 @@ export class LeaveRequestsController {
   ) {
     return this.requests.reject(req.user, id, dto?.reason);
   }
+
+  @Patch(":id/cancel")
+  @ApiOkResponse({ description: "Pending leave request cancelled" })
+  cancel(@Req() req: { user: JwtUser }, @Param("id", ParseBigIntPipe) id: bigint) {
+    return this.requests.cancel(req.user, id);
+  }
 }

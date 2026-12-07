@@ -8,6 +8,8 @@ export function serializeLeaveRequest(request: LeaveRequestRecord) {
     leaveType: { id: request.leaveType.id.toString(), name: request.leaveType.name },
     startDate: request.startDate.toISOString().slice(0, 10),
     endDate: request.endDate.toISOString().slice(0, 10),
+    startHalf: request.startHalf,
+    endHalf: request.endHalf,
     days: Number(request.days),
     reason: request.reason,
     attachmentPath: request.attachmentPath,

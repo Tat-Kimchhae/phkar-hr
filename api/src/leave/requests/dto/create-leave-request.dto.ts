@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
-import { IsDateString, IsOptional, IsString, Matches } from "class-validator";
+import { IsBoolean, IsDateString, IsOptional, IsString, Matches } from "class-validator";
 
 export class CreateLeaveRequestDto {
   @ApiProperty({ pattern: "^\\d+$" })
@@ -16,6 +16,16 @@ export class CreateLeaveRequestDto {
   @IsDateString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   endDate!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  startHalf?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  endHalf?: boolean;
 
   @ApiPropertyOptional()
   @IsOptional()

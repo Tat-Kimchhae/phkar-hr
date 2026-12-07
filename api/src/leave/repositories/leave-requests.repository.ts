@@ -13,7 +13,7 @@ import {
 
 const requestSelection = {
   id: true, employeeId: true, leaveTypeId: true, startDate: true, endDate: true,
-  days: true, reason: true, attachmentPath: true, status: true, createdAt: true,
+  startHalf: true, endHalf: true, days: true, reason: true, attachmentPath: true, status: true, createdAt: true,
   leaveType: { select: { id: true, name: true } },
 } as const;
 
@@ -77,6 +77,11 @@ export class PrismaLeaveRequestsRepository extends LeaveRequestsContract {
       markDecided: (id, status, approvedBy) => tx.leaveRequest.update({
         where: { id },
         data: { status, approvedBy, approvedAt: new Date() },
+        select: requestSelection,
+      }),
+      markCancelled: (id) => tx.leaveRequest.update({
+        where: { id },
+        data: { status: "CANCELLED", cancelledAt: new Date() },
         select: requestSelection,
       }),
       addUsedDays: async (employeeId, leaveTypeId, year, days) => {

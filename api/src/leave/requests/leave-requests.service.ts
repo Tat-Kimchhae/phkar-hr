@@ -8,7 +8,7 @@ import {
   LeaveRequestsContract,
 } from "../contracts/leave-requests.contract.js";
 import { serializeLeaveRequest } from "../leave-mappers.js";
-import { countWorkingDays, datesOverlap, validateLeaveDates } from "../leave-rules.js";
+import { countLeaveDays, datesOverlap, validateLeaveDates } from "../leave-rules.js";
 import { CreateLeaveRequestDto } from "./dto/create-leave-request.dto.js";
 import { LeaveRequestQueryDto, MyLeaveRequestQueryDto } from "./dto/leave-request-query.dto.js";
 
@@ -27,7 +27,9 @@ export class LeaveRequestsService {
     const leaveTypeId = BigInt(dto.leaveTypeId);
     const created = await this.requests.transaction(async (transaction) => {
       validateLeaveDates(startDate, endDate);
-      const days = countWorkingDays(startDate, endDate);
+      const startHalf = dto.startHalf ?? false;
+      const endHalf = dto.endHalf ?? false;
+      const days = countLeaveDays(startDate, endDate, startHalf, endHalf);
       if (days <= 0) throw new BadRequestException("Leave request must include a working day");
       const leaveType = await transaction.findLeaveType(leaveTypeId, context.companyId);
       if (!leaveType) throw new NotFoundException("Leave type not found");
@@ -51,7 +53,7 @@ export class LeaveRequestsService {
         throw new ConflictException("Leave request overlaps an existing request");
       }
       return transaction.createRequest({
-        employeeId: context.employeeId, leaveTypeId, startDate, endDate, days,
+        employeeId: context.employeeId, leaveTypeId, startDate, endDate, startHalf, endHalf, days,
         ...(dto.reason === undefined ? {} : { reason: dto.reason }),
         ...(dto.attachmentPath === undefined ? {} : { attachmentPath: dto.attachmentPath }),
       });
@@ -138,6 +140,22 @@ export class LeaveRequestsService {
 
   reject(actor: JwtUser, id: bigint, reason?: string) {
     return this.decide(actor, id, "REJECTED", reason);
+  }
+
+  async cancel(actor: JwtUser, id: bigint) {
+    const context = await this.context(actor);
+    const result = await this.requests.decide(async (transaction) => {
+      const request = await transaction.lockRequest(id);
+      if (!request || request.employee.companyId !== context.companyId) {
+        throw new NotFoundException("Leave request not found");
+      }
+      if (request.employeeId !== context.employeeId) throw new ForbiddenException();
+      if (request.status !== "PENDING") {
+        throw new ConflictException("Only pending requests can be cancelled");
+      }
+      return transaction.markCancelled(id);
+    });
+    return serializeLeaveRequest(result);
   }
 
   private async context(actor: JwtUser) {
