@@ -144,6 +144,43 @@ describe("LeaveRequestsService", () => {
     expect(decisionTransaction.markDecided).toHaveBeenCalledWith(4n, "APPROVED", 9n);
   });
 
+  it("approves when the remaining balance exactly equals the requested days", async () => {
+    decisionTransaction.lockBalance.mockResolvedValue({ entitled: 2, used: 0 });
+
+    await expect(service.approve(actor, 4n)).resolves.toMatchObject({ status: "APPROVED" });
+    expect(decisionTransaction.addUsedDays).toHaveBeenCalledWith(8n, 3n, 2026, 2);
+  });
+
+  it("rejects approval when the remaining balance is short by half a day", async () => {
+    decisionTransaction.lockBalance.mockResolvedValue({ entitled: 2, used: 0.5 });
+
+    await expect(service.approve(actor, 4n)).rejects.toBeInstanceOf(ConflictException);
+    expect(decisionTransaction.addUsedDays).not.toHaveBeenCalled();
+    expect(decisionTransaction.markDecided).not.toHaveBeenCalled();
+  });
+
+  it.each([0.5, 2.5])("adds fractional request days to used (%s days)", async (days) => {
+    decisionTransaction.lockRequest.mockResolvedValue({
+      ...record, days, employeeId: 8n, employee: { companyId: 1n },
+    });
+    decisionTransaction.lockBalance.mockResolvedValue({ entitled: days, used: 0 });
+
+    await service.approve(actor, 4n);
+    expect(decisionTransaction.addUsedDays).toHaveBeenCalledWith(8n, 3n, 2026, days);
+  });
+
+  it("reads the approval balance for the request start year", async () => {
+    decisionTransaction.lockRequest.mockResolvedValue({
+      ...record, startDate: new Date("2027-01-03T00:00:00Z"),
+      employeeId: 8n, employee: { companyId: 1n },
+    });
+
+    await service.approve(actor, 4n);
+
+    expect(decisionTransaction.lockBalance).toHaveBeenCalledWith(8n, 3n, 2027);
+    expect(decisionTransaction.addUsedDays).toHaveBeenCalledWith(8n, 3n, 2027, 2);
+  });
+
   it("rejects a request without changing its balance", async () => {
     const result = await service.reject(actor, 4n, "Not approved");
     expect(result.status).toBe("REJECTED");
@@ -160,6 +197,16 @@ describe("LeaveRequestsService", () => {
       ...record, employeeId: 7n, employee: { companyId: 1n },
     });
     await expect(service.approve(decidingActor, 4n)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(decisionTransaction.markDecided).not.toHaveBeenCalled();
+  });
+
+  it("forbids a manager from approving their own request", async () => {
+    decisionTransaction.lockRequest.mockResolvedValue({
+      ...record, employeeId: 7n, employee: { companyId: 1n },
+    });
+
+    await expect(service.approve({ ...actor, roles: ["manager"] }, 4n))
+      .rejects.toBeInstanceOf(ForbiddenException);
     expect(decisionTransaction.markDecided).not.toHaveBeenCalled();
   });
 

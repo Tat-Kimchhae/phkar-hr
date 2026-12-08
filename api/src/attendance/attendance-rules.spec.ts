@@ -17,6 +17,19 @@ describe("attendance rules", () => {
     expect(MAX_ACCURACY_M).toBe(50);
   });
 
+  it("calculates symmetric distances and matches a known Phnom Penh distance within one percent", () => {
+    const monumentToNagaWorld = haversineMeters(11.5564, 104.9282, 11.5497, 104.935);
+    const reverse = haversineMeters(11.5497, 104.935, 11.5564, 104.9282);
+
+    expect(monumentToNagaWorld).toBeCloseTo(reverse, 10);
+    expect(Math.abs(monumentToNagaWorld - 1053)).toBeLessThan(1053 * 0.01);
+  });
+
+  it("calculates distances across the antimeridian and for latitude-only changes", () => {
+    expect(haversineMeters(0, 179.9995, 0, -179.9995)).toBeCloseTo(111.2, 0);
+    expect(haversineMeters(0, 0, 0.001, 0)).toBeCloseTo(111.2, 0);
+  });
+
   it("returns the nearest containing location", () => {
     const locations = [
       { id: 1n, latitude: 0, longitude: 0, radiusM: 200 },
@@ -27,11 +40,38 @@ describe("attendance rules", () => {
     expect(findContainingLocation(0, 0.01, locations)).toBeNull();
   });
 
+  it("returns null for no locations and includes points on a zero or exact radius", () => {
+    expect(findContainingLocation(0, 0, [])).toBeNull();
+    expect(findContainingLocation(0, 0, [
+      { id: 1n, latitude: 0, longitude: 0, radiusM: 0 },
+    ])?.id).toBe(1n);
+
+    const radiusM = haversineMeters(0, 0, 0, 0.001);
+    expect(findContainingLocation(0, 0.001, [
+      { id: 2n, latitude: 0, longitude: 0, radiusM },
+    ])?.id).toBe(2n);
+  });
+
+  it("keeps the first location when multiple containing locations are equally distant", () => {
+    const locations = [
+      { id: 1n, latitude: 0, longitude: -0.001, radiusM: 200 },
+      { id: 2n, latitude: 0, longitude: 0.001, radiusM: 200 },
+    ];
+    expect(findContainingLocation(0, 0, locations)?.id).toBe(1n);
+  });
+
   it("uses the Phnom Penh calendar date at the UTC boundary", () => {
     expect(workDateFor(new Date("2026-12-07T16:59:59Z")).toISOString())
       .toBe("2026-12-07T00:00:00.000Z");
     expect(workDateFor(new Date("2026-12-07T18:00:00Z")).toISOString())
       .toBe("2026-12-08T00:00:00.000Z");
+  });
+
+  it("handles Phnom Penh date rollover at year-end and at the end of February", () => {
+    expect(workDateFor(new Date("2026-12-31T17:00:00Z")).toISOString())
+      .toBe("2027-01-01T00:00:00.000Z");
+    expect(workDateFor(new Date("2026-02-28T17:00:00Z")).toISOString())
+      .toBe("2026-03-01T00:00:00.000Z");
   });
 
   it("calculates check-in status using Phnom Penh time and the grace boundary", () => {
