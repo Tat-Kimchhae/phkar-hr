@@ -30,6 +30,29 @@ describe("LeaveBalancesService", () => {
     expect(balances.getBalances).toHaveBeenCalledWith(7n, 1n, 2026);
   });
 
+  it("calculates fractional availability", async () => {
+    balances.getBalances.mockResolvedValue([{
+      leaveType: { id: 3n, name: "Annual" }, entitled: 18, used: 2.5, pending: 0.5,
+    }]);
+    await expect(service.mine(actor, 2026)).resolves.toMatchObject([
+      { entitled: 18, used: 2.5, pending: 0.5, available: 15 },
+    ]);
+  });
+
+  it("returns exactly zero availability", async () => {
+    balances.getBalances.mockResolvedValue([{
+      leaveType: { id: 3n, name: "Annual" }, entitled: 3, used: 2, pending: 1,
+    }]);
+    await expect(service.mine(actor, 2026)).resolves.toMatchObject([{ available: 0 }]);
+  });
+
+  it("does not clamp availability below zero when pending exceeds the remainder", async () => {
+    balances.getBalances.mockResolvedValue([{
+      leaveType: { id: 3n, name: "Annual" }, entitled: 3, used: 2, pending: 1.5,
+    }]);
+    await expect(service.mine(actor, 2026)).resolves.toMatchObject([{ available: -0.5 }]);
+  });
+
   it("forbids users without an employee context", async () => {
     users.findScopeContextByUserId.mockResolvedValue(null);
     await expect(service.mine(actor, 2026)).rejects.toBeInstanceOf(ForbiddenException);

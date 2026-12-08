@@ -148,6 +148,19 @@ describe("AttendanceService", () => {
     await expect(service.checkIn(actor, dto)).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it("saves the nearest containing branch location on check-in", async () => {
+    attendance.findBranchLocations.mockResolvedValue([
+      { ...location, id: 1n, latitude: 11.5566 },
+      { ...location, id: 3n },
+    ]);
+
+    await service.checkIn(actor, dto);
+
+    expect(attendance.createCheckIn).toHaveBeenCalledWith(expect.objectContaining({
+      locationId: 3n,
+    }));
+  });
+
   it("conflicts when a check-in already exists", async () => {
     attendance.createCheckIn.mockResolvedValue(null);
     await expect(service.checkIn(actor, dto)).rejects.toBeInstanceOf(ConflictException);
@@ -162,6 +175,29 @@ describe("AttendanceService", () => {
       checkOut: expect.any(Date),
     }));
     expect(result.checkOut).toBe("2026-12-07T10:00:00.000Z");
+  });
+
+  it("rejects check-out for mock location, poor accuracy, and outside the geofence", async () => {
+    await expect(service.checkOut(actor, { ...dto, isMockLocation: true }))
+      .rejects.toBeInstanceOf(BadRequestException);
+    expect(attendance.findBranchLocations).not.toHaveBeenCalled();
+
+    await expect(service.checkOut(actor, { ...dto, accuracyM: 51 }))
+      .rejects.toBeInstanceOf(BadRequestException);
+    expect(attendance.findBranchLocations).not.toHaveBeenCalled();
+
+    attendance.findBranchLocations.mockResolvedValue([{
+      ...location, latitude: 0, longitude: 0, radiusM: 10,
+    }]);
+    await expect(service.checkOut(actor, dto)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(attendance.setCheckOut).not.toHaveBeenCalled();
+  });
+
+  it("accepts check-out at exactly 50 meters of reported accuracy", async () => {
+    await expect(service.checkOut(actor, { ...dto, accuracyM: 50 })).resolves.toMatchObject({
+      id: "4",
+    });
+    expect(attendance.setCheckOut).toHaveBeenCalled();
   });
 
   it("conflicts if there is no check-in for today", async () => {
