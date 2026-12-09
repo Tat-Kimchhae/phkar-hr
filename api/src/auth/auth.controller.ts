@@ -14,6 +14,7 @@ import { RefreshDto } from "./dto/refresh.dto.js";
 import { ChangePasswordDto } from "./dto/change-password.dto.js";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard.js";
 import { JwtUser } from "../common/types/jwt.types.js";
+import { AllowMustChangePassword } from "./decorators/allow-must-change-password.decorator.js";
 
 @ApiTags("auth")
 @Controller("auth")
@@ -34,6 +35,7 @@ export class AuthController {
 
   @Get("me")
   @UseGuards(JwtAuthGuard)
+  @AllowMustChangePassword()
   @ApiBearerAuth()
   me(@Req() req: { user: JwtUser }) {
     return this.authService.me(BigInt(req.user.id));
@@ -42,6 +44,7 @@ export class AuthController {
   @Post("logout")
   @HttpCode(204)
   @UseGuards(JwtAuthGuard)
+  @AllowMustChangePassword()
   @ApiBearerAuth()
   async logout(
     @Req() req: { user: JwtUser },
@@ -53,6 +56,7 @@ export class AuthController {
   @Post("change-password")
   @HttpCode(204)
   @UseGuards(JwtAuthGuard)
+  @AllowMustChangePassword()
   @ApiBearerAuth()
   async changePassword(
     @Req() req: { user: JwtUser },

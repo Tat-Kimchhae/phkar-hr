@@ -1,9 +1,11 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { JwtService } from "@nestjs/jwt";
+import { Reflector } from "@nestjs/core";
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { AuthController } from "./auth.controller.js";
 import { AuthService } from "./auth.service.js";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard.js";
+import { ALLOW_MUST_CHANGE_PASSWORD_KEY } from "./decorators/allow-must-change-password.decorator.js";
 
 describe("AuthController", () => {
   let controller: AuthController;
@@ -34,6 +36,34 @@ describe("AuthController", () => {
     authService = module.get<AuthService>(AuthService);
 
     jest.clearAllMocks();
+  });
+
+  describe("AuthController must-change-password metadata", () => {
+    it("allows only me, changePassword, and logout", () => {
+      const reflector = new Reflector();
+
+      expect(
+        reflector.get(ALLOW_MUST_CHANGE_PASSWORD_KEY, AuthController.prototype.me),
+      ).toBe(true);
+      expect(
+        reflector.get(
+          ALLOW_MUST_CHANGE_PASSWORD_KEY,
+          AuthController.prototype.changePassword,
+        ),
+      ).toBe(true);
+      expect(
+        reflector.get(
+          ALLOW_MUST_CHANGE_PASSWORD_KEY,
+          AuthController.prototype.logout,
+        ),
+      ).toBe(true);
+      expect(
+        reflector.get(ALLOW_MUST_CHANGE_PASSWORD_KEY, AuthController.prototype.login),
+      ).toBeUndefined();
+      expect(
+        reflector.get(ALLOW_MUST_CHANGE_PASSWORD_KEY, AuthController.prototype.refresh),
+      ).toBeUndefined();
+    });
   });
 
   describe("login", () => {
