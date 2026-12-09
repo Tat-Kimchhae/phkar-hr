@@ -291,15 +291,26 @@ export const useAuthStore = defineStore('auth', {
       const session = this.session
       if (!api.real || !session?.token) return false
 
+      const requestChangePassword = (token: string) => $fetch<void>(`${api.url}/change-password`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: { currentPassword, newPassword },
+      })
+
       try {
-        await $fetch<void>(`${api.url}/change-password`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${session.token}` },
-          body: { currentPassword, newPassword },
-        })
+        await requestChangePassword(session.token)
       } catch (error) {
-        if (isUnauthorized(error)) return false
-        throw error
+        if (!isUnauthorized(error)) throw error
+        if (!await this.refreshTokens()) return false
+
+        const refreshedToken = this.session?.token
+        if (!refreshedToken) return false
+        try {
+          await requestChangePassword(refreshedToken)
+        } catch (retryError) {
+          if (isUnauthorized(retryError)) return false
+          throw retryError
+        }
       }
 
       const signedIn = await this.login(session.user.email, newPassword)
