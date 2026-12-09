@@ -15,9 +15,23 @@ export interface UserScopeContext {
   companyId: bigint;
 }
 
+export interface UserProfileRecord {
+  email: string;
+  employeeId: bigint | null;
+  mustChangePassword: boolean;
+  isActive: boolean;
+  employee: {
+    firstName: string;
+    lastName: string;
+    firstNameKh: string;
+    lastNameKh: string;
+  } | null;
+}
+
 export abstract class UsersContract {
   abstract findByEmail(email: string): Promise<UserRecord | null>;
   abstract findById(id: bigint): Promise<UserRecord | null>;
+  abstract findProfileById(id: bigint): Promise<UserProfileRecord | null>;
   abstract findScopeContextByUserId(
     userId: bigint,
   ): Promise<UserScopeContext | null>;

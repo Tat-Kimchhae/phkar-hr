@@ -12,6 +12,7 @@ describe("AuthController", () => {
   const mockAuthService = {
     login: jest.fn(),
     refresh: jest.fn(),
+    me: jest.fn(),
     logout: jest.fn(),
     changePassword: jest.fn(),
   };
@@ -84,6 +85,27 @@ describe("AuthController", () => {
         accessToken: "access-token",
         refreshToken: "refresh-token",
       });
+    });
+  });
+
+  describe("me", () => {
+    it("passes the authenticated user ID as a bigint to AuthService", async () => {
+      const request = { user: { id: "3", roles: ["admin"] } };
+      const expectedResult = {
+        id: "3",
+        email: "test@example.com",
+        employeeId: null,
+        name: "test@example.com",
+        nameKh: null,
+        roles: ["admin"],
+        mustChangePassword: false,
+      };
+      mockAuthService.me.mockResolvedValue(expectedResult);
+
+      const result = await controller.me(request);
+
+      expect(authService.me).toHaveBeenCalledWith(3n);
+      expect(result).toEqual(expectedResult);
     });
   });
 

@@ -19,8 +19,12 @@ async function bootstrap() {
   app.useGlobalFilters(new AllExceptionsFilter());
 
   app.enableCors({
-    origin: ["http://localhost:3000"],
+    origin: (process.env.CORS_ORIGINS ?? "http://localhost:3000")
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean),
     credentials: true,
+    exposedHeaders: ["Content-Disposition"],
   });
 
   const config = new DocumentBuilder().setTitle("HR System API").setVersion("1.0").addBearerAuth().build();

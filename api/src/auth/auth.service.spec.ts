@@ -15,6 +15,7 @@ describe("AuthService", () => {
   const usersRepo = {
     findByEmail: fn(),
     findById: fn(),
+    findProfileById: fn(),
     findRolesByUserId: fn(),
     update: fn(),
   };
@@ -105,6 +106,68 @@ describe("AuthService", () => {
   it("rejects an inactive user", async () => {
     usersRepo.findByEmail.mockResolvedValue(await makeUser({ isActive: false }));
     await expect(service.login("a@b.com", "secret")).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  describe("me", () => {
+    it("returns a profile with English and Khmer employee names", async () => {
+      usersRepo.findProfileById.mockResolvedValue({
+        email: "a@b.com",
+        employeeId: 2n,
+        isActive: true,
+        mustChangePassword: true,
+        employee: {
+          firstName: "Sokha",
+          lastName: "Chan",
+          firstNameKh: "សុខា",
+          lastNameKh: "ចាន់",
+        },
+      });
+      usersRepo.findRolesByUserId.mockResolvedValue(["hr"]);
+
+      await expect(service.me(1n)).resolves.toEqual({
+        id: "1",
+        email: "a@b.com",
+        employeeId: "2",
+        name: "Sokha Chan",
+        nameKh: "ចាន់ សុខា",
+        roles: ["hr"],
+        mustChangePassword: true,
+      });
+    });
+
+    it("uses the email when there is no linked employee", async () => {
+      usersRepo.findProfileById.mockResolvedValue({
+        email: "a@b.com",
+        employeeId: null,
+        isActive: true,
+        mustChangePassword: false,
+        employee: null,
+      });
+      usersRepo.findRolesByUserId.mockResolvedValue(["admin"]);
+
+      await expect(service.me(1n)).resolves.toEqual({
+        id: "1",
+        email: "a@b.com",
+        employeeId: null,
+        name: "a@b.com",
+        nameKh: null,
+        roles: ["admin"],
+        mustChangePassword: false,
+      });
+    });
+
+    it("rejects an inactive user", async () => {
+      usersRepo.findProfileById.mockResolvedValue({
+        email: "a@b.com",
+        employeeId: null,
+        isActive: false,
+        mustChangePassword: false,
+        employee: null,
+      });
+
+      await expect(service.me(1n)).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(usersRepo.findRolesByUserId).not.toHaveBeenCalled();
+    });
   });
 
   describe("refresh", () => {

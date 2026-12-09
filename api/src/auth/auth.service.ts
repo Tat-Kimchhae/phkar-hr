@@ -27,6 +27,29 @@ export class AuthService {
     };
   }
 
+  async me(userId: bigint) {
+    const user = await this.usersRepo.findProfileById(userId);
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException("Invalid credentials");
+    }
+
+    const roles = await this.usersRepo.findRolesByUserId(userId);
+    return {
+      id: userId.toString(),
+      email: user.email,
+      employeeId: user.employeeId?.toString() ?? null,
+      name: user.employee
+        ? `${user.employee.firstName} ${user.employee.lastName}`
+        : user.email,
+      nameKh:
+        user.employee?.lastNameKh && user.employee.firstNameKh
+          ? `${user.employee.lastNameKh} ${user.employee.firstNameKh}`
+          : null,
+      roles,
+      mustChangePassword: user.mustChangePassword,
+    };
+  }
+
   async refresh(refreshToken: string) {
     const storedToken = await this.refreshRepo.findByHash(this.tokens.hash(refreshToken));
     if (!storedToken) throw new UnauthorizedException("Invalid refresh token");

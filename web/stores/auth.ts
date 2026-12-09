@@ -1,5 +1,8 @@
 import { defineStore } from 'pinia'
-import type { AuthenticatedUser } from '~/types/auth'
+import type { AuthSession, AuthenticatedUser } from '~/types/auth'
+import { permissionsFromRoles } from '~/utils/authPermissions'
+import { highestAuthRole } from '~/utils/authRoles'
+import { resolveHrApi } from '~/utils/apiRoutes'
 
 interface DemoAccount {
   name: string
@@ -8,15 +11,23 @@ interface DemoAccount {
   role: string
 }
 
-interface AuthSession {
-  token: string
-  user: AuthenticatedUser
-  roles: string[]
-  permissions: string[]
+interface AuthApiProfile {
+  id: string
+  email: string
   employeeId: string | null
+  name: string
+  nameKh: string | null
+  roles: string[]
+  mustChangePassword: boolean
+}
+
+interface AuthApiTokens {
+  accessToken: string
+  refreshToken: string
 }
 
 const SESSION_STORAGE_KEY = 'phkar-hr-demo-session'
+let refreshInFlight: Promise<boolean> | null = null
 
 export const demoAccounts: readonly DemoAccount[] = [
   { name: 'Admin User', email: 'admin@phkarhr.local', password: 'admin123', role: 'admin' },
@@ -27,6 +38,51 @@ export const demoAccounts: readonly DemoAccount[] = [
 
 export function homeFor(role: string): string {
   return role.toLowerCase() === 'employee' ? '/me' : '/dashboard'
+}
+
+function authApiConfig() {
+  const config = useRuntimeConfig()
+  const api = resolveHrApi(
+    'auth',
+    String(config.public.hrApiModules ?? ''),
+    String(config.public.hrApiBase ?? ''),
+  )
+  return {
+    ...api,
+    mockBase: String(config.public.apiBase ?? '').replace(/\/$/, ''),
+  }
+}
+
+function isUnauthorized(error: unknown): boolean {
+  return typeof error === 'object'
+    && error !== null
+    && (('statusCode' in error && error.statusCode === 401)
+      || ('status' in error && error.status === 401))
+}
+
+function realAuthSession(
+  profile: AuthApiProfile,
+  token: string,
+  refreshToken: string | null,
+): AuthSession {
+  const role = highestAuthRole(profile.roles)
+  if (!role) throw new Error('Authenticated user has no supported role.')
+
+  return {
+    token,
+    refreshToken,
+    mustChangePassword: profile.mustChangePassword,
+    user: {
+      id: profile.id,
+      employeeId: profile.employeeId,
+      name: profile.name,
+      email: profile.email,
+      role,
+    },
+    roles: profile.roles,
+    permissions: permissionsFromRoles(profile.roles),
+    employeeId: profile.employeeId,
+  }
 }
 
 function restoreSession(): AuthSession | null {
@@ -66,6 +122,12 @@ function restoreSession(): AuthSession | null {
           roles: value.roles,
           permissions: value.permissions,
           employeeId: value.employeeId,
+          refreshToken: 'refreshToken' in value && (typeof value.refreshToken === 'string' || value.refreshToken === null)
+            ? value.refreshToken
+            : null,
+          mustChangePassword: 'mustChangePassword' in value && typeof value.mustChangePassword === 'boolean'
+            ? value.mustChangePassword
+            : false,
         }
       }
     }
@@ -104,43 +166,148 @@ export const useAuthStore = defineStore('auth', {
       }
     },
     async login(email: string, password: string): Promise<boolean> {
-      const config = useRuntimeConfig()
-      const base = String(config.public.apiBase ?? '').replace(/\/$/, '')
+      const api = authApiConfig()
+      if (api.real) {
+        let tokens: AuthApiTokens
+        try {
+          tokens = await $fetch<AuthApiTokens>(`${api.url}/login`, {
+            method: 'POST',
+            body: { email, password },
+          })
+        } catch (error) {
+          if (isUnauthorized(error)) return false
+          throw error
+        }
+
+        try {
+          const profile = await $fetch<AuthApiProfile>(`${api.url}/me`, {
+            headers: { Authorization: `Bearer ${tokens.accessToken}` },
+          })
+          this.saveSession(realAuthSession(profile, tokens.accessToken, tokens.refreshToken))
+          return true
+        } catch (error) {
+          this.clearSession()
+          throw error
+        }
+      }
+
       try {
-        const session = await $fetch<AuthSession>(`${base}/api/auth/login`, {
+        const session = await $fetch<Omit<AuthSession, 'refreshToken' | 'mustChangePassword'>>(`${api.mockBase}/api/auth/login`, {
           method: 'POST',
           body: { email, password },
         })
-        this.saveSession(session)
+        this.saveSession({ ...session, refreshToken: null, mustChangePassword: false })
         return true
       } catch (error) {
-        if (typeof error === 'object' && error !== null && 'statusCode' in error && error.statusCode === 401) {
-          return false
-        }
+        if (isUnauthorized(error)) return false
         throw error
       }
     },
     async refreshSession() {
       const token = this.token
       if (!token) return
-      const config = useRuntimeConfig()
-      const base = String(config.public.apiBase ?? '').replace(/\/$/, '')
-      const current = await $fetch<Omit<AuthSession, 'token'>>(`${base}/api/auth/me`, {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      this.saveSession({ ...current, token })
-    },
-    async logout() {
-      const config = useRuntimeConfig()
-      const base = String(config.public.apiBase ?? '').replace(/\/$/, '')
-      const token = this.token
-      this.clearSession()
-      if (token) {
-        await $fetch(`${base}/api/auth/logout`, {
-          method: 'POST',
+      const api = authApiConfig()
+      if (api.real) {
+        const session = this.session
+        const profile = await $fetch<AuthApiProfile>(`${api.url}/me`, {
           headers: { Authorization: `Bearer ${token}` },
         })
+        this.saveSession(realAuthSession(profile, token, session?.refreshToken ?? null))
+        return
       }
+
+      const session = this.session
+      const current = await $fetch<Omit<AuthSession, 'token' | 'refreshToken' | 'mustChangePassword'>>(`${api.mockBase}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      this.saveSession({
+        ...current,
+        token,
+        refreshToken: session?.refreshToken ?? null,
+        mustChangePassword: session?.mustChangePassword ?? false,
+      })
+    },
+    refreshTokens(): Promise<boolean> {
+      if (refreshInFlight) return refreshInFlight
+
+      const api = authApiConfig()
+      const session = this.session
+      if (!api.real) return Promise.resolve(false)
+      if (!session?.refreshToken) {
+        this.clearSession()
+        return Promise.resolve(false)
+      }
+
+      const refreshToken = session.refreshToken
+      refreshInFlight = (async () => {
+        try {
+          const tokens = await $fetch<AuthApiTokens>(`${api.url}/refresh`, {
+            method: 'POST',
+            body: { refreshToken },
+          })
+          const current = this.session
+          if (!current || current.refreshToken !== refreshToken) return false
+          this.saveSession({
+            ...current,
+            token: tokens.accessToken,
+            refreshToken: tokens.refreshToken,
+          })
+          return true
+        } catch {
+          if (this.session?.refreshToken === refreshToken) this.clearSession()
+          return false
+        } finally {
+          refreshInFlight = null
+        }
+      })()
+      return refreshInFlight
+    },
+    async logout() {
+      const api = authApiConfig()
+      const session = this.session
+      this.clearSession()
+      if (api.real) {
+        if (!session?.token || !session.refreshToken) return
+        try {
+          await $fetch(`${api.url}/logout`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${session.token}` },
+            body: { refreshToken: session.refreshToken },
+          })
+        } catch {
+          return
+        }
+        return
+      }
+      if (session?.token) {
+        await $fetch(`${api.mockBase}/api/auth/logout`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session.token}` },
+        })
+      }
+    },
+    async changePassword(currentPassword: string, newPassword: string): Promise<boolean> {
+      const api = authApiConfig()
+      const session = this.session
+      if (!api.real || !session?.token) return false
+
+      try {
+        await $fetch<void>(`${api.url}/change-password`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${session.token}` },
+          body: { currentPassword, newPassword },
+        })
+      } catch (error) {
+        if (isUnauthorized(error)) return false
+        throw error
+      }
+
+      const signedIn = await this.login(session.user.email, newPassword)
+      if (!signedIn) {
+        this.clearSession()
+        throw new Error('Password changed, but signing in again failed.')
+      }
+      return true
     },
     clearSession() {
       this.session = null

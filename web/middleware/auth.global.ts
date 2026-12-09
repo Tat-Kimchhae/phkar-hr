@@ -15,12 +15,17 @@ const routePermissions: Record<string, PermissionKey> = {
 export default defineNuxtRouteMiddleware((to) => {
   const auth = useAuthStore()
   const isPublic = to.path === '/login'
+  const isChangePassword = to.path === '/change-password'
   const user = auth.user
 
   if (!user && !isPublic) {
     if (to.path !== '/login') return navigateTo('/login')
     return
   }
+  if (user && auth.session?.mustChangePassword && !isChangePassword) {
+    return navigateTo('/change-password')
+  }
+  if (isChangePassword) return
   if (user && (isPublic || to.path === '/')) {
     const targetRoute = homeFor(user.role)
     if (to.path !== targetRoute) return navigateTo(targetRoute)
