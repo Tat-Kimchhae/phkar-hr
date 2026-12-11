@@ -36,14 +36,14 @@ const fields = computed(() => {
   if (props.kind === 'departments') {
     return [
       ...common,
-      { key: 'branchId', type: 'branch' },
+      { key: 'branchId', type: 'branch', required: true },
       { key: 'parentId', type: 'department' },
     ]
   }
   if (props.kind === 'positions') {
     return [
       { key: 'title', type: 'text', required: true },
-      { key: 'departmentId', type: 'department' },
+      { key: 'departmentId', type: 'department', required: true },
     ]
   }
   return [
@@ -130,6 +130,8 @@ async function save() {
   const validation = z.object({
     name: props.kind === 'positions' ? z.string().optional() : z.string().trim().min(1),
     title: props.kind === 'positions' ? z.string().trim().min(1) : z.string().optional(),
+    branchId: props.kind === 'departments' ? z.string().trim().min(1, t('common.required')) : z.string().optional(),
+    departmentId: props.kind === 'positions' ? z.string().trim().min(1, t('common.required')) : z.string().optional(),
     latitude: props.kind === 'locations' ? z.coerce.number().min(-90).max(90) : z.string().optional(),
     longitude: props.kind === 'locations' ? z.coerce.number().min(-180).max(180) : z.string().optional(),
     radiusM: props.kind === 'locations' ? z.coerce.number().positive() : z.string().optional(),
@@ -340,14 +342,16 @@ onMounted(load)
               v-model="form[field.key]"
               :options="branches.map((branch: Branch) => ({ label: branch.name, value: branch.id }))"
               :placeholder="t('common.notSet')"
-              clearable
+              :required="field.required"
+              :clearable="!field.required"
             />
             <AppSelect
               v-else-if="field.type === 'department'"
               v-model="form[field.key]"
               :options="selectableDepartments.map((department: Department) => ({ label: department.name, value: department.id }))"
               :placeholder="field.key === 'parentId' ? t('organization.rootDepartment') : t('common.notSet')"
-              clearable
+              :required="field.required"
+              :clearable="!field.required"
             />
             <input v-else v-model="form[field.key]" :type="field.type" :required="field.required" class="form-control">
           </label>

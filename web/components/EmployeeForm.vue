@@ -1,19 +1,24 @@
 <script setup lang="ts">
 import { z } from 'zod'
 import AppSelect from '~/components/app/AppSelect.vue'
+import AppTransition from '~/components/app/AppTransition.vue'
 import { useNotify } from '~/composables/useNotify'
 import type { Branch, Department, Employee, Position } from '~/types'
 import { employeePhotoValidationError } from '~/utils/employeePhoto'
 import { useDelayedPending } from '~/composables/useDelayedPending'
+import { isRealApi } from '~/composables/useRealApi'
+
+type EmployeeSaveResult = Employee & { temporaryPassword?: string }
 
 const props = defineProps<{
   employee?: Employee | null
-  onSave: (employee: Omit<Employee, 'id' | 'createdAt' | 'updatedAt'>) => Promise<Employee>
+  onSave: (employee: Omit<Employee, 'id' | 'createdAt' | 'updatedAt'>) => Promise<EmployeeSaveResult>
 }>()
 
 const { t } = useI18n()
 const notify = useNotify()
 const api = useHrApi()
+const realEmployeesApi = isRealApi('employees')
 const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
@@ -23,6 +28,9 @@ const selectedPhoto = ref<File | null>(null)
 const photoRemoved = ref(false)
 const photoPreview = ref('')
 const photoInput = ref<HTMLInputElement | null>(null)
+const temporaryPassword = ref('')
+const passwordEmployee = ref<Employee | null>(null)
+const copyError = ref('')
 const branches = ref<Branch[]>([])
 const departments = ref<Department[]>([])
 const positions = ref<Position[]>([])
@@ -46,25 +54,42 @@ const form = reactive({
   status: 'active',
 })
 
-const employeeSchema = z.object({
-  employeeNo: z.string().trim().min(1),
-  firstName: z.string().trim().min(1),
-  lastName: z.string().trim().min(1),
-  firstNameKh: z.string(),
-  lastNameKh: z.string(),
+const employeeSchema = computed(() => z.object({
+  employeeNo: z.string().trim().min(1, t('common.required')),
+  firstName: z.string().trim().min(1, t('common.required')),
+  lastName: z.string().trim().min(1, t('common.required')),
+  firstNameKh: z.string().trim().min(1, t('common.required')),
+  lastNameKh: z.string().trim().min(1, t('common.required')),
   gender: z.enum(['male', 'female', 'other']),
   dob: z.string(),
   phone: z.string(),
-  email: z.union([z.string().email(), z.literal('')]),
-  hireDate: z.string().min(1),
+  email: z.string().trim().min(1, t('common.required')).email(t('common.invalidEmail')),
+  hireDate: z.string().min(1, t('common.required')),
   terminationDate: z.string(),
   terminationReason: z.string(),
-  branchId: z.string(),
-  departmentId: z.string(),
-  positionId: z.string(),
+  branchId: z.string().min(1, t('common.required')),
+  departmentId: z.string().min(1, t('common.required')),
+  positionId: z.string().min(1, t('common.required')),
   managerId: z.string(),
   status: z.enum(['active', 'inactive', 'on_leave', 'terminated']),
-})
+}))
+
+type EmployeeFormField =
+  | 'employeeNo' | 'firstName' | 'lastName' | 'firstNameKh' | 'lastNameKh'
+  | 'phone' | 'email' | 'dob' | 'hireDate' | 'terminationDate' | 'terminationReason'
+
+const employeeFields = computed<EmployeeFormField[]>(() => [
+  'employeeNo',
+  'firstName',
+  'lastName',
+  'firstNameKh',
+  'lastNameKh',
+  'phone',
+  'email',
+  'dob',
+  'hireDate',
+  ...(!realEmployeesApi ? ['terminationDate', 'terminationReason'] : []),
+])
 
 async function loadOptions() {
   loading.value = true
@@ -74,7 +99,7 @@ async function loadOptions() {
       api.organization.branches.list({ sortBy: 'name' }),
       api.organization.departments.list({ sortBy: 'name' }),
       api.organization.positions.list({ sortBy: 'title' }),
-      api.employees.employees.list({ sortBy: 'employeeNo' }),
+      api.employees.employees.list(realEmployeesApi ? { limit: 100 } : { sortBy: 'employeeNo' }),
     ])
     branches.value = branchPage.items
     departments.value = departmentPage.items
@@ -121,7 +146,7 @@ async function submit() {
   if (saving.value) return
   error.value = ''
   if (photoError.value) return
-  const result = employeeSchema.safeParse(form)
+  const result = employeeSchema.value.safeParse(form)
   if (!result.success) {
     error.value = result.error.issues[0]?.message ?? t('common.invalidForm')
     return
@@ -153,18 +178,39 @@ async function submit() {
   saving.value = true
   try {
     const savedEmployee = await props.onSave(record)
-    if (selectedPhoto.value) {
+    if (!realEmployeesApi && selectedPhoto.value) {
       await api.employees.photos.upload(savedEmployee.id, selectedPhoto.value)
-    } else if (photoRemoved.value) {
+    } else if (!realEmployeesApi && photoRemoved.value) {
       await api.employees.photos.remove(savedEmployee.id)
     }
     notify.success(t(props.employee ? 'toast.employeeUpdated' : 'toast.employeeCreated'), undefined, `employee-save:${savedEmployee.id}`)
-    await navigateTo(`/employees/${savedEmployee.id}`)
+    if (realEmployeesApi && savedEmployee.temporaryPassword) {
+      passwordEmployee.value = savedEmployee
+      temporaryPassword.value = savedEmployee.temporaryPassword
+    } else {
+      await navigateTo(`/employees/${savedEmployee.id}`)
+    }
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : t('common.saveError')
   } finally {
     saving.value = false
   }
+}
+
+async function copyTemporaryPassword() {
+  try {
+    await navigator.clipboard.writeText(temporaryPassword.value)
+    copyError.value = ''
+  } catch {
+    copyError.value = t('employees.passwordCopyFailed')
+  }
+}
+
+async function closeTemporaryPasswordDialog() {
+  const employeeId = passwordEmployee.value?.id
+  temporaryPassword.value = ''
+  passwordEmployee.value = null
+  if (employeeId) await navigateTo(`/employees/${employeeId}`)
 }
 
 function selectPhoto(event: Event) {
@@ -210,7 +256,7 @@ onMounted(loadOptions)
     <div v-if="showSkeleton && !error" class="py-3" aria-hidden="true"><SkeletonForm :fields="10" /></div>
     <div v-else-if="error && branches.length === 0" role="alert" class="py-4 text-sm text-red-600">{{ error }}</div>
     <div v-else class="grid gap-4 sm:grid-cols-2">
-      <div class="sm:col-span-2">
+      <div v-if="!realEmployeesApi" class="sm:col-span-2">
         <span class="mb-1.5 block text-sm font-medium">{{ t('employees.photo') }}</span>
         <div class="flex flex-wrap items-center gap-4">
           <AppAvatar
@@ -227,9 +273,9 @@ onMounted(loadOptions)
           </div>
         </div>
       </div>
-      <label v-for="field in ['employeeNo', 'firstName', 'lastName', 'firstNameKh', 'lastNameKh', 'phone', 'email', 'dob', 'hireDate', 'terminationDate', 'terminationReason'] as const" :key="field" class="block" :class="field === 'terminationReason' ? 'sm:col-span-2' : ''">
+      <label v-for="field in employeeFields" :key="field" class="block" :class="field === 'terminationReason' ? 'sm:col-span-2' : ''">
         <span class="mb-1.5 block text-sm font-medium">{{ t(`employees.fields.${field}`) }}</span>
-        <input v-model="form[field]" :type="field === 'email' ? 'email' : field === 'dob' || field === 'hireDate' || field === 'terminationDate' ? 'date' : 'text'" :required="['employeeNo', 'firstName', 'lastName', 'hireDate'].includes(field)" class="form-control">
+        <input v-model="form[field]" :type="field === 'email' ? 'email' : field === 'dob' || field === 'hireDate' || field === 'terminationDate' ? 'date' : 'text'" :required="['employeeNo', 'firstName', 'lastName', 'firstNameKh', 'lastNameKh', 'email', 'hireDate'].includes(field)" class="form-control">
       </label>
 
       <label class="block">
@@ -239,7 +285,7 @@ onMounted(loadOptions)
           :options="['male', 'female', 'other'].map(value => ({ label: t(`employees.genders.${value}`), value }))"
         />
       </label>
-      <label class="block">
+      <label v-if="!realEmployeesApi" class="block">
         <span class="mb-1.5 block text-sm font-medium">{{ t('employees.fields.status') }}</span>
         <AppSelect
           v-model="form.status"
@@ -248,15 +294,15 @@ onMounted(loadOptions)
       </label>
       <label class="block">
         <span class="mb-1.5 block text-sm font-medium">{{ t('employees.fields.branchId') }}</span>
-        <AppSelect v-model="form.branchId" :options="branches.map((branch: Branch) => ({ label: branch.name, value: branch.id }))" :placeholder="t('common.notSet')" clearable />
+        <AppSelect v-model="form.branchId" :options="branches.map((branch: Branch) => ({ label: branch.name, value: branch.id }))" :placeholder="t('common.notSet')" required />
       </label>
       <label class="block">
         <span class="mb-1.5 block text-sm font-medium">{{ t('employees.fields.departmentId') }}</span>
-        <AppSelect v-model="form.departmentId" :options="departments.map((department: Department) => ({ label: department.name, value: department.id }))" :placeholder="t('common.notSet')" clearable @change="updatePositions()" />
+        <AppSelect v-model="form.departmentId" :options="departments.map((department: Department) => ({ label: department.name, value: department.id }))" :placeholder="t('common.notSet')" required @change="updatePositions()" />
       </label>
       <label class="block">
         <span class="mb-1.5 block text-sm font-medium">{{ t('employees.fields.positionId') }}</span>
-        <AppSelect v-model="form.positionId" :options="positions.map((position: Position) => ({ label: position.title, value: position.id }))" :placeholder="t('common.notSet')" clearable />
+        <AppSelect v-model="form.positionId" :options="positions.map((position: Position) => ({ label: position.title, value: position.id }))" :placeholder="t('common.notSet')" required />
       </label>
       <label class="block">
         <span class="mb-1.5 block text-sm font-medium">{{ t('employees.fields.managerId') }}</span>
@@ -269,6 +315,23 @@ onMounted(loadOptions)
       <button type="submit" :disabled="saving" class="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{{ saving ? t('common.saving') : t('common.saveEmployee') }}</button>
     </div>
   </form>
+
+  <AppTransition name="motion-dialog">
+    <div v-if="temporaryPassword && passwordEmployee" class="fixed inset-0 z-40 grid place-items-center bg-slate-950/50 p-4">
+      <section role="dialog" aria-modal="true" aria-labelledby="temporary-password-title" class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl dark:bg-slate-950">
+        <h3 id="temporary-password-title" class="text-lg font-semibold">{{ t('employees.temporaryPasswordTitle') }}</h3>
+        <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">{{ passwordEmployee.firstName }} {{ passwordEmployee.lastName }} · {{ passwordEmployee.email }}</p>
+        <p class="mt-4 rounded-lg bg-slate-100 p-3 font-mono text-lg dark:bg-slate-900">{{ temporaryPassword }}</p>
+        <p class="mt-3 text-sm text-amber-700 dark:text-amber-300">{{ t('employees.temporaryPasswordNotice') }}</p>
+        <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">{{ t('employees.temporaryPasswordChangeNotice') }}</p>
+        <p v-if="copyError" role="alert" class="mt-2 text-sm text-red-600">{{ copyError }}</p>
+        <div class="mt-5 flex justify-end gap-2">
+          <button type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-slate-700" @click="copyTemporaryPassword">{{ t('employees.copyPassword') }}</button>
+          <button type="button" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white" @click="closeTemporaryPasswordDialog">{{ t('common.close') }}</button>
+        </div>
+      </section>
+    </div>
+  </AppTransition>
 </template>
 
 <style scoped>

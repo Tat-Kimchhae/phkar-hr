@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import AppSelect from '~/components/app/AppSelect.vue'
 import { useDelayedPending } from '~/composables/useDelayedPending'
+import { isRealApi } from '~/composables/useRealApi'
 import type { Branch, Department, Employee } from '~/types'
 
 const { t } = useI18n()
 const { can } = usePermission()
 const api = useHrApi()
+const realEmployeesApi = isRealApi('employees')
 const employees = ref<Employee[]>([])
 const branches = ref<Branch[]>([])
 const departments = ref<Department[]>([])
@@ -17,8 +19,10 @@ const departmentId = ref('')
 const status = ref('')
 const page = ref(1)
 const pageSize = 10
+const totalEmployees = ref(0)
 
 const filteredEmployees = computed(() => {
+  if (realEmployeesApi) return employees.value
   const term = search.value.trim().toLowerCase()
   return employees.value.filter((employee: Employee) => {
     const matchesSearch = !term || [
@@ -35,20 +39,41 @@ const filteredEmployees = computed(() => {
       && (!status.value || employee.status === status.value)
   })
 })
-const pageCount = computed(() => Math.max(1, Math.ceil(filteredEmployees.value.length / pageSize)))
-const visibleEmployees = computed(() => filteredEmployees.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+const pageCount = computed(() => Math.max(1, Math.ceil((realEmployeesApi ? totalEmployees.value : filteredEmployees.value.length) / pageSize)))
+const visibleEmployees = computed(() => realEmployeesApi
+  ? filteredEmployees.value
+  : filteredEmployees.value.slice((page.value - 1) * pageSize, page.value * pageSize))
+const filteredEmployeeCount = computed(() => realEmployeesApi ? totalEmployees.value : filteredEmployees.value.length)
 const canManage = computed(() => can('employees.manage'))
 
 watch([search, branchId, departmentId, status], () => {
+  const shouldLoad = realEmployeesApi && page.value === 1
   page.value = 1
+  if (shouldLoad) void load()
+})
+
+watch(page, () => {
+  if (realEmployeesApi) void load()
 })
 
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    const employeePage = await api.employees.employees.list({ sortBy: 'employeeNo' })
+    const employeePage = await api.employees.employees.list(realEmployeesApi
+      ? {
+          page: page.value,
+          pageSize,
+          search: search.value,
+          filters: {
+            branchId: branchId.value || undefined,
+            departmentId: departmentId.value || undefined,
+            status: status.value || undefined,
+          },
+        }
+      : { sortBy: 'employeeNo' })
     employees.value = employeePage.items
+    totalEmployees.value = employeePage.total
     if (can('organization.manage')) {
       const [branchPage, departmentPage] = await Promise.all([
         api.organization.branches.list({ sortBy: 'name' }),
@@ -112,7 +137,7 @@ const showSkeleton = useDelayedPending(computed(() => !error.value && (loading.v
     <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5 dark:border-slate-800">
       <div>
         <h2 class="text-lg font-semibold">{{ t('pages.employees') }}</h2>
-        <p class="mt-1 text-sm text-slate-500">{{ t('employees.count', { count: filteredEmployees.length }) }}</p>
+        <p class="mt-1 text-sm text-slate-500">{{ t('employees.count', { count: filteredEmployeeCount }) }}</p>
       </div>
       <div class="flex flex-wrap gap-2">
         <button type="button" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800" @click="exportCsv">{{ t('employees.exportCsv') }}</button>
@@ -192,7 +217,7 @@ const showSkeleton = useDelayedPending(computed(() => !error.value && (loading.v
       </table>
     </div>
 
-    <footer v-if="!loading && !error && filteredEmployees.length > 0" class="flex items-center justify-between border-t border-slate-200 px-5 py-4 text-sm dark:border-slate-800">
+    <footer v-if="!loading && !error && filteredEmployeeCount > 0" class="flex items-center justify-between border-t border-slate-200 px-5 py-4 text-sm dark:border-slate-800">
       <span class="text-slate-500">{{ t('employees.pagination', { page, pageCount }) }}</span>
       <div class="flex gap-2">
         <button type="button" :disabled="page <= 1" class="rounded-lg border border-slate-300 px-3 py-1.5 disabled:opacity-50 dark:border-slate-700" @click="page--">{{ t('common.previous') }}</button>

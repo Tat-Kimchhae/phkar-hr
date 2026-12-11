@@ -1,7 +1,8 @@
 import { $fetch, type FetchOptions } from 'ofetch'
 import type { ListQuery, ListResult } from '~/types'
-import { resolveHrApi } from '~/utils/apiRoutes'
+import { HR_API_ROUTES, resolveHrApi } from '~/utils/apiRoutes'
 import { extractApiMessage } from '~/utils/apiError'
+import { filterRealApiQuery, normalizeApiList, normalizeRealEmployee, pickApiWriteFields } from '~/utils/apiAdapters'
 
 type ApiListOptions<T> = Partial<ListQuery> & {
   sort?: string
@@ -35,6 +36,7 @@ function listQuery<T>(options: ApiListOptions<T> = {}, realApi = false) {
 
 export function useRestApi<T>(path: string) {
   const config = useRuntimeConfig()
+  const route = HR_API_ROUTES[path]
   const hrApi = resolveHrApi(
     path,
     String(config.public.hrApiModules ?? ''),
@@ -46,6 +48,17 @@ export function useRestApi<T>(path: string) {
   const auth = useAuthStore()
   const notify = useNotify()
   const { t } = useI18n()
+  const realEmployeeApi = hrApi.real && path === 'employees'
+
+  function normalizeResponse<TResult>(value: TResult): TResult {
+    return realEmployeeApi ? normalizeRealEmployee(value) : value
+  }
+
+  function prepareWriteBody(value: object): object {
+    return hrApi.real && route?.writeFields
+      ? pickApiWriteFields(value, route.writeFields)
+      : value
+  }
 
   function getRequestPath(request: RequestInfo | URL): string {
     try {
@@ -134,8 +147,20 @@ export function useRestApi<T>(path: string) {
   }
 
   return {
-    list(options?: ApiListOptions<T>): Promise<ListResult<T>> {
-      return requestWithAuth<ListResult<T>>(url, { query: listQuery(options, hrApi.real) })
+    async list(options?: ApiListOptions<T>): Promise<ListResult<T>> {
+      const query = listQuery(options, hrApi.real)
+      const apiQuery = hrApi.real
+        ? filterRealApiQuery(query, route?.queryParams ?? [])
+        : query
+      const response = await requestWithAuth<unknown>(url, { query: apiQuery })
+      if (!hrApi.real) return response as ListResult<T>
+      return normalizeApiList<T>(
+        response,
+        route?.listKey,
+        typeof apiQuery.page === 'number' ? apiQuery.page : 1,
+        typeof apiQuery.limit === 'number' ? apiQuery.limit : 20,
+        realEmployeeApi ? normalizeRealEmployee : undefined,
+      )
     },
     fetch<TResult>(query?: Record<string, string | number>): Promise<TResult> {
       return requestWithAuth<TResult>(url, { query })
@@ -143,7 +168,8 @@ export function useRestApi<T>(path: string) {
     async get(id: string): Promise<T | null> {
       const requestUrl: string = `${url}/${encodeURIComponent(id)}`
       try {
-        return await requestWithAuth<T | null>(requestUrl)
+        const result = await requestWithAuth<T | null>(requestUrl)
+        return result === null ? null : normalizeResponse(result)
       } catch (error) {
         if (
           typeof error === 'object'
@@ -154,16 +180,17 @@ export function useRestApi<T>(path: string) {
         throw error
       }
     },
-    create(record: Omit<T, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>): Promise<T> {
+    create<TResult = T>(record: Omit<T, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>): Promise<TResult> {
       const requestUrl: string = url
-      return requestWithAuth<T>(requestUrl, { method: 'POST', body: record })
+      return requestWithAuth<TResult>(requestUrl, { method: 'POST', body: prepareWriteBody(record) })
+        .then(result => normalizeResponse(result))
     },
     update(id: string, changes: Partial<Omit<T, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>>): Promise<T> {
       const requestUrl: string = `${url}/${encodeURIComponent(id)}`
       return requestWithAuth<T>(requestUrl, {
-        method: 'PATCH',
-        body: changes,
-      })
+        method: hrApi.real ? 'PUT' : 'PATCH',
+        body: prepareWriteBody(changes),
+      }).then(result => normalizeResponse(result))
     },
     remove(id: string): Promise<void> {
       return requestWithAuth<void>(`${url}/${encodeURIComponent(id)}`, { method: 'DELETE' })
@@ -183,9 +210,9 @@ export function useRestApi<T>(path: string) {
       body?: TBody,
     ): Promise<TResult> {
       return requestWithAuth<TResult>(`${url}/${encodeURIComponent(id)}/${action}`, {
-        method: 'POST',
+        method: hrApi.real ? route?.actionMethods?.[action] ?? 'POST' : 'POST',
         body,
-      })
+      }).then(result => normalizeResponse(result))
     },
     uploadFile<TResult>(id: string, action: string, file: File): Promise<TResult> {
       const body = new FormData()
