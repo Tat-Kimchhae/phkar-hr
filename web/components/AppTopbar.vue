@@ -3,6 +3,7 @@ import AppSelect from '~/components/app/AppSelect.vue'
 import NotificationListItem from '~/components/notifications/NotificationListItem.vue'
 import { usePopupPosition } from '~/composables/usePopupPosition'
 import type { Notification } from '~/types'
+import { resolveHrApi } from '~/utils/apiRoutes'
 
 defineProps<{
   title: string
@@ -10,6 +11,12 @@ defineProps<{
 
 const { locale, setLocale, t } = useI18n()
 const auth = useAuthStore()
+const config = useRuntimeConfig()
+const realAuth = resolveHrApi(
+  'auth',
+  String(config.public.hrApiModules ?? ''),
+  String(config.public.hrApiBase ?? ''),
+).real
 const notify = useNotify()
 const notificationsApi = useNotifications()
 const colorMode = useColorMode()
@@ -294,6 +301,14 @@ async function logout() {
         <div v-if="userMenuOpen" ref="userMenuPanel" :style="userMenuPanelStyle" class="fixed z-[9999] w-48 origin-top-right rounded-xl border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900">
           <NuxtLink to="/me" class="block rounded-lg px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800" @click="userMenuOpen = false">
             {{ t('topbar.profile') }}
+          </NuxtLink>
+          <NuxtLink
+            v-if="realAuth"
+            to="/change-password"
+            class="block rounded-lg px-3 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+            @click="userMenuOpen = false"
+          >
+            {{ t('topbar.changePassword') }}
           </NuxtLink>
           <button
             type="button"

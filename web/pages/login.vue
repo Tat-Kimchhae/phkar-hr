@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { z } from 'zod'
 import { demoAccounts, homeFor, useAuthStore } from '~/stores/auth'
+import { resolveHrApi } from '~/utils/apiRoutes'
 
 definePageMeta({
   layout: false,
@@ -9,6 +10,12 @@ definePageMeta({
 const { t } = useI18n()
 const notify = useNotify()
 const auth = useAuthStore()
+const config = useRuntimeConfig()
+const realAuth = resolveHrApi(
+  'auth',
+  String(config.public.hrApiModules ?? ''),
+  String(config.public.hrApiBase ?? ''),
+).real
 const email = ref('')
 const password = ref('')
 const errorMessage = ref('')
@@ -46,7 +53,9 @@ async function submitLogin() {
     }
 
     const user = auth.user
-    const targetRoute = user ? homeFor(user.role) : null
+    const targetRoute = user
+      ? (auth.session?.mustChangePassword ? '/change-password' : homeFor(user.role))
+      : null
 
     if (!user || !auth.token || !targetRoute) {
       throw new Error('Login succeeded without a persisted authentication session.')
@@ -113,7 +122,7 @@ function selectAccount(account: typeof demoUsers[number]) {
             </button>
           </form>
 
-          <div class="mt-6 border-t border-slate-200 pt-5 dark:border-slate-800">
+          <div v-if="!realAuth" class="mt-6 border-t border-slate-200 pt-5 dark:border-slate-800">
             <h2 class="text-sm font-semibold">{{ t('auth.demoAccounts') }}</h2>
             <ul class="mt-3 space-y-2">
               <li v-for="account in demoUsers" :key="account.role">

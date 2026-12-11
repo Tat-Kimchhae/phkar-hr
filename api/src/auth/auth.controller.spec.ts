@@ -1,9 +1,11 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { JwtService } from "@nestjs/jwt";
+import { Reflector } from "@nestjs/core";
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import { AuthController } from "./auth.controller.js";
 import { AuthService } from "./auth.service.js";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard.js";
+import { ALLOW_MUST_CHANGE_PASSWORD_KEY } from "./decorators/allow-must-change-password.decorator.js";
 
 describe("AuthController", () => {
   let controller: AuthController;
@@ -12,6 +14,7 @@ describe("AuthController", () => {
   const mockAuthService = {
     login: jest.fn(),
     refresh: jest.fn(),
+    me: jest.fn(),
     logout: jest.fn(),
     changePassword: jest.fn(),
   };
@@ -33,6 +36,34 @@ describe("AuthController", () => {
     authService = module.get<AuthService>(AuthService);
 
     jest.clearAllMocks();
+  });
+
+  describe("AuthController must-change-password metadata", () => {
+    it("allows only me, changePassword, and logout", () => {
+      const reflector = new Reflector();
+
+      expect(
+        reflector.get(ALLOW_MUST_CHANGE_PASSWORD_KEY, AuthController.prototype.me),
+      ).toBe(true);
+      expect(
+        reflector.get(
+          ALLOW_MUST_CHANGE_PASSWORD_KEY,
+          AuthController.prototype.changePassword,
+        ),
+      ).toBe(true);
+      expect(
+        reflector.get(
+          ALLOW_MUST_CHANGE_PASSWORD_KEY,
+          AuthController.prototype.logout,
+        ),
+      ).toBe(true);
+      expect(
+        reflector.get(ALLOW_MUST_CHANGE_PASSWORD_KEY, AuthController.prototype.login),
+      ).toBeUndefined();
+      expect(
+        reflector.get(ALLOW_MUST_CHANGE_PASSWORD_KEY, AuthController.prototype.refresh),
+      ).toBeUndefined();
+    });
   });
 
   describe("login", () => {
@@ -84,6 +115,27 @@ describe("AuthController", () => {
         accessToken: "access-token",
         refreshToken: "refresh-token",
       });
+    });
+  });
+
+  describe("me", () => {
+    it("passes the authenticated user ID as a bigint to AuthService", async () => {
+      const request = { user: { id: "3", roles: ["admin"] } };
+      const expectedResult = {
+        id: "3",
+        email: "test@example.com",
+        employeeId: null,
+        name: "test@example.com",
+        nameKh: null,
+        roles: ["admin"],
+        mustChangePassword: false,
+      };
+      mockAuthService.me.mockResolvedValue(expectedResult);
+
+      const result = await controller.me(request);
+
+      expect(authService.me).toHaveBeenCalledWith(3n);
+      expect(result).toEqual(expectedResult);
     });
   });
 

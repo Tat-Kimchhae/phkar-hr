@@ -221,6 +221,7 @@
     "userName": "HR Admin",
     "admin": "HR administrator",
     "profile": "My profile",
+    "changePassword": "Change password",
     "account": "Account"
   },
   "notifications": {
@@ -245,6 +246,19 @@
     "useAccount": "Use account",
     "invalidFields": "Enter a valid email address and password.",
     "invalidCredentials": "The email or password is incorrect.",
+    "changePasswordTitle": "Change your password",
+    "currentPassword": "Current password",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm new password",
+    "changePassword": "Change password",
+    "changingPassword": "Changing password…",
+    "mustChangePassword": "You must change your password before continuing.",
+    "currentPasswordRequired": "Enter your current password.",
+    "currentPasswordIncorrect": "The current password is incorrect.",
+    "passwordTooShort": "The new password must be at least 8 characters.",
+    "confirmPasswordRequired": "Confirm your new password.",
+    "passwordMismatch": "The passwords do not match.",
+    "passwordChanged": "Password changed successfully.",
     "roles": {
       "admin": "Admin",
       "hr": "HR",

@@ -7,3 +7,13 @@ export interface AuthenticatedUser {
   email: string
   role: string
 }
+
+export interface AuthSession {
+  token: string
+  refreshToken: string | null
+  mustChangePassword: boolean
+  user: AuthenticatedUser
+  roles: string[]
+  permissions: string[]
+  employeeId: string | null
+}

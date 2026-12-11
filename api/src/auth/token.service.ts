@@ -9,9 +9,9 @@ export class TokenService {
 
   constructor(private readonly jwt: JwtService) {}
 
-  signAccess(userId: bigint, roles: string[]) {
+  signAccess(userId: bigint, roles: string[], mustChangePassword = false) {
     return this.jwt.signAsync(
-      { sub: userId.toString(), roles },
+      { sub: userId.toString(), roles, mcp: mustChangePassword },
       { secret: process.env.JWT_ACCESS_SECRET, expiresIn: "15m" },
     );
   }

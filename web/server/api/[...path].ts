@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, getMethod, getQuery, getRouterParam, getRequestHeaders, readBody, setResponseStatus } from 'h3'
 import * as data from '../data'
+import { apiJwtMockAuth } from '../utils/apiJwtMockAuth'
 import type { AuthenticatedUser, BaseRecord, ListResult, Payslip, PayslipItem, RefreshToken, User } from '~/types'
 
 type DataRow = BaseRecord & Record<string, unknown>
@@ -72,10 +73,28 @@ async function hashToken(token: string): Promise<string> {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-async function authContext(headers: Record<string, string | undefined>): Promise<AuthContext | null> {
+async function authContext(headers: Record<string, string | undefined>, jwtSecret: string): Promise<AuthContext | null> {
   const authorization = headers.authorization
   const match = authorization?.match(/^Bearer\s+(.+)$/i)
   if (!match) return null
+  const token = match[1]!
+  if (token.split('.').length === 3) {
+    if (!jwtSecret) return null
+    const bridged = apiJwtMockAuth(token, jwtSecret)
+    if (!bridged) return null
+    const timestamp = now()
+    const tokenRecord: RefreshToken = {
+      id: 'api-jwt-bridge',
+      userId: bridged.user.id,
+      tokenHash: '',
+      expiresAt: new Date(0).toISOString(),
+      revokedAt: null,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    }
+    return { ...bridged, tokenRecord }
+  }
+
   const tokenHash = await hashToken(match[1]!)
   const tokenRecord = data.refreshTokens.find(record =>
     record.tokenHash === tokenHash
@@ -204,6 +223,7 @@ export default defineEventHandler(async (event) => {
   const segments = (getRouterParam(event, 'path') ?? '').split('/').filter(Boolean)
   const method = getMethod(event)
   const headers = getRequestHeaders(event)
+  const jwtSecret = String(useRuntimeConfig(event).hrApiJwtSecret ?? '')
 
   if (segments[0] === 'auth' && segments[1] === 'login' && method === 'POST') {
     const body = await readBody<{ email?: string; password?: string }>(event)
@@ -224,7 +244,7 @@ export default defineEventHandler(async (event) => {
       updatedAt: now(),
     }
     data.refreshTokens.push(tokenRecord)
-    const context = await authContext({ authorization: `Bearer ${token}` })
+    const context = await authContext({ authorization: `Bearer ${token}` }, jwtSecret)
     if (!context) return fail(401, 'Unable to create an authenticated session.')
     user.lastLoginAt = now()
     user.updatedAt = now()
@@ -232,7 +252,7 @@ export default defineEventHandler(async (event) => {
     return { token, ...sessionPayload(context) }
   }
 
-  const context = await authContext(headers)
+  const context = await authContext(headers, jwtSecret)
   if (!context) return fail(401, 'A valid Bearer token is required.')
   if (segments[0] === 'auth' && segments[1] === 'me' && method === 'GET') return sessionPayload(context)
   if (segments[0] === 'auth' && segments[1] === 'logout' && method === 'POST') {

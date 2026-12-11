@@ -22,8 +22,11 @@ export default defineNuxtConfig({
     preference: "light",
   },
   runtimeConfig: {
+    hrApiJwtSecret: '',
     public: {
       apiBase: "",
+      hrApiBase: "http://localhost:3001",
+      hrApiModules: "",
     },
   },
   app: {

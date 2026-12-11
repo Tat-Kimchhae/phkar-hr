@@ -15,6 +15,7 @@ describe("AuthService", () => {
   const usersRepo = {
     findByEmail: fn(),
     findById: fn(),
+    findProfileById: fn(),
     findRolesByUserId: fn(),
     update: fn(),
   };
@@ -72,7 +73,7 @@ describe("AuthService", () => {
     });
     expect(result).not.toHaveProperty("password");
     expect(refreshRepo.create).toHaveBeenCalledWith(expect.objectContaining({ userId: 1n, tokenHash: "hashed" }));
-    expect(tokens.signAccess).toHaveBeenCalledWith(1n, ["admin"]);
+    expect(tokens.signAccess).toHaveBeenCalledWith(1n, ["admin"], false);
     expect(usersRepo.update).toHaveBeenCalledWith(1n, {
       lastLoginAt: expect.any(Date),
     });
@@ -89,6 +90,7 @@ describe("AuthService", () => {
     await expect(service.login("a@b.com", "secret")).resolves.toMatchObject({
       mustChangePassword: true,
     });
+    expect(tokens.signAccess).toHaveBeenCalledWith(1n, [], true);
   });
 
   it("rejects a wrong password", async () => {
@@ -107,6 +109,68 @@ describe("AuthService", () => {
     await expect(service.login("a@b.com", "secret")).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
+  describe("me", () => {
+    it("returns a profile with English and Khmer employee names", async () => {
+      usersRepo.findProfileById.mockResolvedValue({
+        email: "a@b.com",
+        employeeId: 2n,
+        isActive: true,
+        mustChangePassword: true,
+        employee: {
+          firstName: "Sokha",
+          lastName: "Chan",
+          firstNameKh: "សុខា",
+          lastNameKh: "ចាន់",
+        },
+      });
+      usersRepo.findRolesByUserId.mockResolvedValue(["hr"]);
+
+      await expect(service.me(1n)).resolves.toEqual({
+        id: "1",
+        email: "a@b.com",
+        employeeId: "2",
+        name: "Sokha Chan",
+        nameKh: "ចាន់ សុខា",
+        roles: ["hr"],
+        mustChangePassword: true,
+      });
+    });
+
+    it("uses the email when there is no linked employee", async () => {
+      usersRepo.findProfileById.mockResolvedValue({
+        email: "a@b.com",
+        employeeId: null,
+        isActive: true,
+        mustChangePassword: false,
+        employee: null,
+      });
+      usersRepo.findRolesByUserId.mockResolvedValue(["admin"]);
+
+      await expect(service.me(1n)).resolves.toEqual({
+        id: "1",
+        email: "a@b.com",
+        employeeId: null,
+        name: "a@b.com",
+        nameKh: null,
+        roles: ["admin"],
+        mustChangePassword: false,
+      });
+    });
+
+    it("rejects an inactive user", async () => {
+      usersRepo.findProfileById.mockResolvedValue({
+        email: "a@b.com",
+        employeeId: null,
+        isActive: false,
+        mustChangePassword: false,
+        employee: null,
+      });
+
+      await expect(service.me(1n)).rejects.toBeInstanceOf(UnauthorizedException);
+      expect(usersRepo.findRolesByUserId).not.toHaveBeenCalled();
+    });
+  });
+
   describe("refresh", () => {
     const savedToken = (overrides = {}) => ({
       id: 2n,
@@ -121,7 +185,11 @@ describe("AuthService", () => {
       tokens.hash.mockReturnValue("hashed");
       refreshRepo.findByHash.mockResolvedValue(savedToken());
       refreshRepo.revoke.mockResolvedValue(true);
-      usersRepo.findById.mockResolvedValue({ id: 1n, isActive: true });
+      usersRepo.findById.mockResolvedValue({
+        id: 1n,
+        isActive: true,
+        mustChangePassword: false,
+      });
       usersRepo.findRolesByUserId.mockResolvedValue(["hr"]);
       refreshRepo.create.mockResolvedValue({});
       tokens.generateRefresh.mockReturnValue("new-refresh");
@@ -137,7 +205,28 @@ describe("AuthService", () => {
       expect(refreshRepo.findByHash).toHaveBeenCalledWith("hashed");
       expect(refreshRepo.revoke).toHaveBeenCalledWith(2n);
       expect(refreshRepo.create).toHaveBeenCalledWith(expect.objectContaining({ userId: 1n, tokenHash: "hashed" }));
-      expect(tokens.signAccess).toHaveBeenCalledWith(1n, ["hr"]);
+      expect(tokens.signAccess).toHaveBeenCalledWith(1n, ["hr"], false);
+    });
+
+    it("uses the current flag after it changes between login and refresh", async () => {
+      usersRepo.findByEmail.mockResolvedValue(
+        await makeUser({ mustChangePassword: false }),
+      );
+      usersRepo.findRolesByUserId.mockResolvedValue(["hr"]);
+
+      await service.login("a@b.com", "secret");
+
+      expect(tokens.signAccess).toHaveBeenLastCalledWith(1n, ["hr"], false);
+
+      usersRepo.findById.mockResolvedValue({
+        id: 1n,
+        isActive: true,
+        mustChangePassword: true,
+      });
+
+      await service.refresh("old-refresh");
+
+      expect(tokens.signAccess).toHaveBeenLastCalledWith(1n, ["hr"], true);
     });
 
     it("rejects an expired refresh token", async () => {
@@ -237,6 +326,21 @@ describe("AuthService", () => {
       };
       await expect(bcrypt.compare("new-password", updateData.password)).resolves.toBe(true);
       expect(refreshRepo.revokeAllForUser).toHaveBeenCalledWith(1n);
+    });
+
+    it("issues a token without the forced-change flag after a later login", async () => {
+      usersRepo.findById.mockResolvedValue(await makeUser({ mustChangePassword: true }));
+      usersRepo.findByEmail.mockResolvedValue(await makeUser({ mustChangePassword: false }));
+      usersRepo.findRolesByUserId.mockResolvedValue(["admin"]);
+      tokens.generateRefresh.mockReturnValue("raw-refresh");
+      tokens.hash.mockReturnValue("hashed");
+      tokens.refreshExpiresAt.mockReturnValue(new Date());
+      tokens.signAccess.mockResolvedValue("access");
+
+      await service.changePassword(1n, "secret", "new-password");
+      await service.login("a@b.com", "secret");
+
+      expect(tokens.signAccess).toHaveBeenCalledWith(1n, ["admin"], false);
     });
   });
 });

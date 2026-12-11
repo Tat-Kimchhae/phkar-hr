@@ -22,7 +22,30 @@ export class AuthService {
     await this.usersRepo.update(user.id, { lastLoginAt: new Date() });
     const roles = await this.usersRepo.findRolesByUserId(user.id);
     return {
-      ...(await this.issueTokens(user.id, roles)),
+      ...(await this.issueTokens(user.id, roles, user.mustChangePassword)),
+      mustChangePassword: user.mustChangePassword,
+    };
+  }
+
+  async me(userId: bigint) {
+    const user = await this.usersRepo.findProfileById(userId);
+    if (!user || !user.isActive) {
+      throw new UnauthorizedException("Invalid credentials");
+    }
+
+    const roles = await this.usersRepo.findRolesByUserId(userId);
+    return {
+      id: userId.toString(),
+      email: user.email,
+      employeeId: user.employeeId?.toString() ?? null,
+      name: user.employee
+        ? `${user.employee.firstName} ${user.employee.lastName}`
+        : user.email,
+      nameKh:
+        user.employee?.lastNameKh && user.employee.firstNameKh
+          ? `${user.employee.lastNameKh} ${user.employee.firstNameKh}`
+          : null,
+      roles,
       mustChangePassword: user.mustChangePassword,
     };
   }
@@ -50,7 +73,7 @@ export class AuthService {
       throw new UnauthorizedException("Invalid refresh token");
     }
     const roles = await this.usersRepo.findRolesByUserId(storedToken.userId);
-    return this.issueTokens(storedToken.userId, roles);
+    return this.issueTokens(storedToken.userId, roles, user.mustChangePassword);
   }
 
   async logout(userId: bigint, refreshToken: string) {
@@ -76,14 +99,22 @@ export class AuthService {
     await this.refreshRepo.revokeAllForUser(userId);
   }
 
-  private async issueTokens(userId: bigint, roles: string[]) {
+  private async issueTokens(
+    userId: bigint,
+    roles: string[],
+    mustChangePassword: boolean,
+  ) {
     const refreshToken = this.tokens.generateRefresh();
     await this.refreshRepo.create({
       userId,
       tokenHash: this.tokens.hash(refreshToken),
       expiresAt: this.tokens.refreshExpiresAt(),
     });
-    const accessToken = await this.tokens.signAccess(userId, roles);
+    const accessToken = await this.tokens.signAccess(
+      userId,
+      roles,
+      mustChangePassword,
+    );
     return { accessToken, refreshToken };
   }
 }

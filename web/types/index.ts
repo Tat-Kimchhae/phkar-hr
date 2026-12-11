@@ -1,5 +1,5 @@
 export type { BaseRecord, RecordStatus } from './common'
-export type { AuthRole, AuthenticatedUser } from './auth'
+export type { AuthRole, AuthenticatedUser, AuthSession } from './auth'
 export type { ListQuery, ListResult } from './api'
 export type {
   Company,

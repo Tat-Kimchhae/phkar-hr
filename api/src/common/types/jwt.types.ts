@@ -1,6 +1,7 @@
 export interface JwtPayload {
   sub: string;
   roles: string[];
+  mcp?: boolean;
 }
 
 export interface JwtUser {
