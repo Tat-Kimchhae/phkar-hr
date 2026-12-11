@@ -1,5 +1,6 @@
 import { createError, defineEventHandler, getQuery, getRequestHeaders } from 'h3'
 import * as data from '../../data'
+import { apiJwtMockAuth } from '../../utils/apiJwtMockAuth'
 import type { AttendanceCorrection, Employee, LeaveRequest, OvertimeRecord, PayrollPeriod } from '~/types'
 
 const unauthorized = () => { throw createError({ statusCode: 401, statusMessage: 'A valid Bearer token is required.' }) }
@@ -7,15 +8,28 @@ const unauthorized = () => { throw createError({ statusCode: 401, statusMessage:
 export default defineEventHandler(async (event) => {
   const token = getRequestHeaders(event).authorization?.match(/^Bearer\s+(.+)$/i)?.[1]
   if (!token) return unauthorized()
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))
-  const tokenHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
-  const tokenRecord = data.refreshTokens.find(record => record.tokenHash === tokenHash && !record.revokedAt && Date.parse(record.expiresAt) > Date.now())
-  const user = tokenRecord && data.users.find(record => record.id === tokenRecord.userId && record.isActive)
-  if (!user) return unauthorized()
+  let user: (typeof data.users)[number] | undefined
+  let role: string | undefined
+  if (token.split('.').length === 3) {
+    const secret = String(useRuntimeConfig(event).hrApiJwtSecret ?? '')
+    if (!secret) return unauthorized()
+    const ctx = apiJwtMockAuth(token, secret)
+    if (!ctx) return unauthorized()
+    user = ctx.user
+    role = ctx.role
+  } else {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))
+    const tokenHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+    const tokenRecord = data.refreshTokens.find(record => record.tokenHash === tokenHash && !record.revokedAt && Date.parse(record.expiresAt) > Date.now())
+    const tokenUser = tokenRecord && data.users.find(record => record.id === tokenRecord.userId && record.isActive)
+    if (!tokenUser) return unauthorized()
+    user = tokenUser
 
-  const roleIds = data.roleUsers.filter(link => link.userId === user.id).map(link => link.roleId)
-  const role = data.roles.find(record => roleIds.includes(record.id))?.name.toLowerCase()
-  if (!role) return unauthorized()
+    const roleIds = data.roleUsers.filter(link => link.userId === tokenUser.id).map(link => link.roleId)
+    role = data.roles.find(record => roleIds.includes(record.id))?.name.toLowerCase()
+    if (!role) return unauthorized()
+  }
+  if (!user || !role) return unauthorized()
   const employeeId = user.employeeId
   const ids = role === 'admin' || role === 'hr'
     ? null
