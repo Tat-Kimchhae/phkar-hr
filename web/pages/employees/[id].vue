@@ -1,11 +1,16 @@
 <script setup lang="ts">
+import AppTransition from '~/components/app/AppTransition.vue'
 import type { Employee } from '~/types'
 import { useDelayedPending } from '~/composables/useDelayedPending'
+import { useNotify } from '~/composables/useNotify'
+import { isRealApi } from '~/composables/useRealApi'
 
 const { t } = useI18n()
 const route = useRoute()
 const api = useHrApi()
 const { can } = usePermission()
+const notify = useNotify()
+const realEmployeesApi = isRealApi('employees')
 const employee = ref<Employee | null>(null)
 const branches = ref<Array<{ id: string; name: string }>>([])
 const departments = ref<Array<{ id: string; name: string }>>([])
@@ -16,6 +21,26 @@ const activeTab = ref('profile')
 const detailRows = ref<Array<Record<string, string | number | boolean | null>>>([])
 const detailLoading = ref(false)
 const detailError = ref('')
+const terminationDialogOpen = ref(false)
+const terminationDate = ref(localToday())
+const terminationReason = ref('')
+const terminationError = ref('')
+
+function localToday(): string {
+  const date = new Date()
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+const apiUnavailableTabs = [
+  'documents',
+  'contracts',
+  'emergencyContacts',
+  'salaryHistory',
+  'allowancesDeductions',
+  'bankAccounts',
+  'dependents',
+  'loans',
+]
 
 const tabs = [
   'profile',
@@ -104,6 +129,7 @@ async function loadTab(tab: string) {
   detailError.value = ''
   detailRows.value = []
   if (tab === 'profile' || !employee.value) return
+  if (realEmployeesApi && apiUnavailableTabs.includes(tab)) return
 
   detailLoading.value = true
   try {
@@ -158,6 +184,47 @@ async function loadTab(tab: string) {
   }
 }
 
+function openTerminationDialog() {
+  terminationDate.value = localToday()
+  terminationReason.value = ''
+  terminationError.value = ''
+  terminationDialogOpen.value = true
+}
+
+function isApiToastHandled(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const status = 'statusCode' in error
+    ? error.statusCode
+    : 'status' in error
+      ? error.status
+      : undefined
+  return status === 400 || status === 409
+}
+
+async function terminateEmployee() {
+  if (!employee.value || !terminationDate.value || !terminationReason.value.trim()) {
+    terminationError.value = t('common.required')
+    return
+  }
+  terminationError.value = ''
+  try {
+    employee.value = await api.employees.employees.action<Employee>(
+      employee.value.id,
+      'terminate',
+      {
+        terminationDate: terminationDate.value,
+        terminationReason: terminationReason.value.trim(),
+      },
+    )
+    terminationDialogOpen.value = false
+    notify.success(t('employees.terminated'), undefined, `employee-terminate:${employee.value.id}`)
+  } catch (cause) {
+    if (!isApiToastHandled(cause)) {
+      terminationError.value = cause instanceof Error ? cause.message : t('common.saveError')
+    }
+  }
+}
+
 function cellLabel(column: string): string {
   return t(`employees.detailFields.${column}`, column.replace(/([A-Z])/g, ' $1'))
 }
@@ -187,7 +254,10 @@ const tabSkeleton = useDelayedPending(computed(() => detailLoading.value && !det
         </div>
         <p class="mt-1 text-sm text-slate-500">{{ employee.employeeNo }} · {{ t(`employees.statuses.${employee.status}`) }}</p>
       </div>
-      <NuxtLink v-if="can('employees.manage')" :to="`/employees/${employee.id}/edit`" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">{{ t('common.edit') }}</NuxtLink>
+      <div class="flex gap-2">
+        <button v-if="realEmployeesApi && can('employees.manage') && employee.status !== 'terminated'" type="button" class="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950" @click="openTerminationDialog">{{ t('employees.terminate') }}</button>
+        <NuxtLink v-if="can('employees.manage')" :to="`/employees/${employee.id}/edit`" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">{{ t('common.edit') }}</NuxtLink>
+      </div>
     </header>
 
     <section class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
@@ -203,6 +273,7 @@ const tabSkeleton = useDelayedPending(computed(() => detailLoading.value && !det
           <dd class="mt-1 text-sm">{{ value || t('common.notSet') }}</dd>
         </div>
       </dl>
+      <p v-else-if="realEmployeesApi && apiUnavailableTabs.includes(activeTab)" class="p-8 text-center text-sm text-slate-500">{{ t('employees.notConnected') }}</p>
       <div v-else-if="tabSkeleton" class="p-5" aria-hidden="true"><SkeletonTable :rows="5" :columns="4" /></div>
       <div v-else-if="detailError" role="alert" class="m-5 rounded-lg bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{{ detailError }}</div>
       <div v-else-if="detailRows.length === 0" class="p-10 text-center text-sm text-slate-500">{{ t('common.empty') }}</div>
@@ -224,5 +295,28 @@ const tabSkeleton = useDelayedPending(computed(() => detailLoading.value && !det
         </table>
       </div>
     </section>
+
+    <AppTransition name="motion-dialog">
+      <div v-if="terminationDialogOpen" class="fixed inset-0 z-30 grid place-items-center bg-slate-950/50 p-4" @click.self="terminationDialogOpen = false">
+        <section role="dialog" aria-modal="true" aria-labelledby="termination-title" class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl dark:bg-slate-950">
+          <h3 id="termination-title" class="text-lg font-semibold">{{ t('employees.terminate') }}</h3>
+          <form class="mt-5 space-y-4" @submit.prevent="terminateEmployee">
+            <label class="block">
+              <span class="mb-1.5 block text-sm font-medium">{{ t('employees.fields.terminationDate') }}</span>
+              <input v-model="terminationDate" type="date" required class="w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700">
+            </label>
+            <label class="block">
+              <span class="mb-1.5 block text-sm font-medium">{{ t('employees.fields.terminationReason') }}</span>
+              <textarea v-model="terminationReason" required rows="3" class="w-full rounded-lg border border-slate-300 bg-transparent px-3 py-2 text-sm dark:border-slate-700" />
+            </label>
+            <p v-if="terminationError" role="alert" class="text-sm text-red-600">{{ terminationError }}</p>
+            <div class="flex justify-end gap-2">
+              <button type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-slate-700" @click="terminationDialogOpen = false">{{ t('common.cancel') }}</button>
+              <button type="submit" class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white">{{ t('employees.terminate') }}</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </AppTransition>
   </div>
 </template>

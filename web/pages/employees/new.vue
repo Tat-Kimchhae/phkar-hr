@@ -6,8 +6,10 @@ definePageMeta({ middleware: [] })
 const { t } = useI18n()
 const api = useHrApi()
 
-async function createEmployee(record: Omit<Employee, 'id' | 'createdAt' | 'updatedAt'>): Promise<Employee> {
-  return api.employees.employees.create(record)
+async function createEmployee(
+  record: Omit<Employee, 'id' | 'createdAt' | 'updatedAt'>,
+): Promise<Employee & { temporaryPassword?: string }> {
+  return api.employees.employees.create<Employee & { temporaryPassword?: string }>(record)
 }
 </script>
 
