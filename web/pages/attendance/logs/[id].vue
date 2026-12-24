@@ -4,12 +4,14 @@ import { z } from 'zod'
 import type { AttendanceLocation, AttendanceLog, Employee } from '~/types'
 import { useDelayedPending } from '~/composables/useDelayedPending'
 import { useNotify } from '~/composables/useNotify'
+import { isRealApi } from '~/composables/useRealApi'
 
 const { t } = useI18n()
 const notify = useNotify()
 const route = useRoute()
 const api = useHrApi()
 const auth = useAuthStore()
+const realAttendanceApi = isRealApi('attendance')
 const { can } = usePermission()
 const log = ref<AttendanceLog | null>(null)
 const employee = ref<Employee | null>(null)
@@ -34,6 +36,11 @@ const editSchema = z.object({
 async function load() {
   loading.value = true
   error.value = ''
+  if (realAttendanceApi) {
+    log.value = null
+    loading.value = false
+    return
+  }
   try {
     const record = await api.attendance.logs.getById(String(route.params.id))
     if (!record) {
@@ -103,6 +110,7 @@ const showSkeleton = useDelayedPending(computed(() => !error.value && (loading.v
     <div v-else-if="error" role="alert" class="rounded-xl bg-red-50 p-5 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
       <p>{{ error }}</p><button class="mt-2 underline" @click="load">{{ t('common.retry') }}</button>
     </div>
+    <div v-else-if="realAttendanceApi" class="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-950">{{ t('attendance.logDetailsUnavailable') }}</div>
     <div v-else-if="!log" class="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-950">{{ t('attendance.logNotFound') }}</div>
     <template v-else>
       <section class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-950">
@@ -121,7 +129,7 @@ const showSkeleton = useDelayedPending(computed(() => !error.value && (loading.v
           <div v-if="log.manualEditReason" class="sm:col-span-2 lg:col-span-3"><dt class="text-xs font-medium uppercase text-slate-500">{{ t('attendance.manualEditReason') }}</dt><dd class="mt-1">{{ log.manualEditReason }}</dd></div>
         </dl>
       </section>
-      <section v-if="canManuallyEdit" class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-950">
+      <section v-if="canManuallyEdit && !realAttendanceApi" class="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-950">
         <h2 class="text-lg font-semibold">{{ t('attendance.manualEdit') }}</h2>
         <p class="mt-1 text-sm text-slate-500">{{ t('attendance.manualEditDescription') }}</p>
         <form class="mt-5 space-y-4" @submit.prevent="saveManualEdit">

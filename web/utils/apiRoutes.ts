@@ -79,6 +79,28 @@ export const HR_API_ROUTES: Record<string, {
     path: 'leave/requests/me',
     queryParams: ['status', 'page', 'limit'],
   },
+  'attendance-logs': {
+    module: 'attendance',
+    path: 'attendance',
+    queryParams: ['status', 'from', 'to', 'employeeId', 'branchId', 'departmentId', 'page', 'limit'],
+  },
+  'attendance-my-logs': {
+    module: 'attendance',
+    path: 'attendance/me',
+    queryParams: ['status', 'from', 'to', 'page', 'limit'],
+  },
+  'attendance-corrections': {
+    module: 'attendance',
+    path: 'attendance/corrections',
+    queryParams: ['status', 'employeeId', 'from', 'to', 'page', 'limit'],
+    writeFields: ['workDate', 'requestedCheckIn', 'requestedCheckOut', 'reason'],
+    actionMethods: { approve: 'PATCH', reject: 'PATCH' },
+  },
+  'attendance-my-corrections': {
+    module: 'attendance',
+    path: 'attendance/corrections/me',
+    queryParams: ['status', 'from', 'to', 'page', 'limit'],
+  },
 }
 
 export function resolveHrApi(

@@ -5,27 +5,28 @@ import MonthlySummary from '~/components/attendance/MonthlySummary.vue'
 import ReviewInbox from '~/components/attendance/ReviewInbox.vue'
 import TodayBoard from '~/components/attendance/TodayBoard.vue'
 
-type AttendanceSection = 'today' | 'logs' | 'reviews' | 'summary'
+type AttendanceSection = 'today' | 'logs' | 'corrections' | 'summary'
 
 const { t } = useI18n()
 const auth = useAuthStore()
 const { can } = usePermission()
 const section = ref<AttendanceSection>('today')
 const showCheckin = ref(false)
-const canReview = computed(() => can('attendance.manage'))
+const checkinAction = ref<'check-in' | 'check-out'>('check-in')
 const canCheckin = computed(() => can('attendance.view') && Boolean(auth.user?.employeeId))
 
 const tabs = computed<Array<{ key: AttendanceSection; label: string; visible: boolean }>>(() => [
   { key: 'today', label: 'todayBoard', visible: true },
   { key: 'logs', label: 'logs', visible: true },
-  { key: 'reviews', label: 'reviewInbox', visible: canReview.value },
+  { key: 'corrections', label: 'corrections', visible: true },
   { key: 'summary', label: 'monthlySummary', visible: true },
 ])
 const visibleTabs = computed(() => tabs.value.filter((tab: { key: AttendanceSection; label: string; visible: boolean }) => tab.visible))
 
-watch(canReview, (allowed: boolean) => {
-  if (!allowed && section.value === 'reviews') section.value = 'today'
-})
+function openCheckin(action: 'check-in' | 'check-out') {
+  checkinAction.value = action
+  showCheckin.value = true
+}
 </script>
 
 <template>
@@ -35,7 +36,10 @@ watch(canReview, (allowed: boolean) => {
         <h1 class="text-2xl font-bold">{{ t('pages.attendance') }}</h1>
         <p class="mt-1 text-sm text-slate-500">{{ t('attendance.pageDescription') }}</p>
       </div>
-      <button v-if="canCheckin" type="button" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700" @click="showCheckin = true">{{ t('attendance.simulateCheckin') }}</button>
+      <div v-if="canCheckin" class="flex gap-2">
+        <button type="button" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700" @click="openCheckin('check-in')">{{ t('attendance.checkIn') }}</button>
+        <button type="button" class="rounded-lg border border-emerald-600 px-4 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950" @click="openCheckin('check-out')">{{ t('attendance.checkOut') }}</button>
+      </div>
     </header>
 
     <nav class="flex flex-wrap gap-2" :aria-label="t('attendance.sections')">
@@ -53,9 +57,9 @@ watch(canReview, (allowed: boolean) => {
 
     <TodayBoard v-if="section === 'today'" />
     <LogsPanel v-else-if="section === 'logs'" />
-    <ReviewInbox v-else-if="section === 'reviews' && canReview" />
+    <ReviewInbox v-else-if="section === 'corrections'" />
     <MonthlySummary v-else-if="section === 'summary'" />
 
-    <CheckinDialog :open="showCheckin" @close="showCheckin = false" @saved="section = 'today'" />
+    <CheckinDialog :open="showCheckin" :action="checkinAction" @close="showCheckin = false" @saved="showCheckin = false; section = 'today'" />
   </div>
 </template>
