@@ -7,6 +7,7 @@ import { useNotify } from '~/composables/useNotify'
 
 const { t } = useI18n()
 const notify = useNotify()
+const { confirm } = useConfirm()
 const { can } = usePermission()
 const api = useHrApi()
 const canManagePayroll = computed(() => can('payroll.manage'))
@@ -85,18 +86,22 @@ async function createPeriod() {
 
 async function removePeriod(period: PayrollPeriod) {
   if (saving.value) return
-  if (!window.confirm(t('common.confirmDelete', { name: periodName(period) }))) return
-  saving.value = true
-  error.value = ''
-  try {
-    await api.payroll.periods.delete(period.id)
-    notify.success(t('toast.payrollPeriodDeleted'), undefined, `payroll-period-delete:${period.id}`)
-    await load()
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : t('common.deleteError')
-  } finally {
-    saving.value = false
-  }
+  await confirm({
+    title: t('confirm.deleteTitle'),
+    message: t('confirm.deleteMessage', { name: periodName(period) }),
+    confirmLabel: t('common.delete'),
+    onConfirm: async () => {
+      saving.value = true
+      error.value = ''
+      try {
+        await api.payroll.periods.delete(period.id)
+        notify.success(t('toast.payrollPeriodDeleted'), undefined, `payroll-period-delete:${period.id}`)
+        await load()
+      } finally {
+        saving.value = false
+      }
+    },
+  })
 }
 
 onMounted(load)

@@ -202,12 +202,7 @@ const showSkeleton = useDelayedPending(computed(() => !error.value && (loading.v
             <td class="whitespace-nowrap px-5 py-3">{{ lookupName(employee.departmentId, departments) }}</td>
             <td class="whitespace-nowrap px-5 py-3">{{ employee.email || t('common.notSet') }}</td>
             <td class="whitespace-nowrap px-5 py-3">
-              <span class="rounded-full px-2.5 py-1 text-xs font-medium" :class="{
-                'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300': employee.status === 'active',
-                'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300': employee.status === 'on_leave',
-                'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300': employee.status === 'inactive',
-                'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300': employee.status === 'terminated',
-              }">{{ t(`employees.statuses.${employee.status}`) }}</span>
+              <AppStatusBadge :status="employee.status" :label="t(`employees.statuses.${employee.status}`)" />
             </td>
             <td class="whitespace-nowrap px-5 py-3">
               <NuxtLink v-if="canManage" :to="`/employees/${employee.id}/edit`" class="text-emerald-700 hover:underline dark:text-emerald-400">{{ t('common.edit') }}</NuxtLink>

@@ -68,6 +68,7 @@ const api = useHrApi()
 const realAttendanceApi = isRealApi('attendance')
 const chartsApi = useRestApi<DashboardCharts>('dashboard/charts')
 const notify = useNotify()
+const { confirm } = useConfirm()
 const loading = ref(true)
 const hasLoadedDashboard = ref(false)
 const chartsLoading = ref(true)
@@ -513,6 +514,20 @@ async function reviewApproval(approval: PendingApproval, decision: 'approve' | '
   if (savingApprovalId.value) return
   if (approval.kind === 'leave' && (!canApproveLeave.value || approval.employeeId === auth.user?.employeeId)) return
   if (approval.kind !== 'leave' && !canReviewAttendance.value) return
+  if (decision === 'reject') {
+    const name = `${employeeDisplayName(employeeById(approval.employeeId))} · ${approval.description} · ${approval.date}`
+    await confirm({
+      title: t('confirm.rejectTitle'),
+      message: t('confirm.rejectMessage', { name }),
+      confirmLabel: t('common.reject'),
+      onConfirm: () => saveApproval(approval, decision),
+    })
+    return
+  }
+  await saveApproval(approval, decision)
+}
+
+async function saveApproval(approval: PendingApproval, decision: 'approve' | 'reject') {
   savingApprovalId.value = approval.id
   approvalError.value = ''
   try {
@@ -533,6 +548,7 @@ async function reviewApproval(approval: PendingApproval, decision: 'approve' | '
   } catch (error) {
     console.error('Could not update dashboard approval.', error)
     approvalError.value = error instanceof Error ? error.message : t('common.saveError')
+    if (decision === 'reject') throw error
   } finally {
     savingApprovalId.value = ''
   }

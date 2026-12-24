@@ -24,6 +24,7 @@ onBeforeUnmount(() => mobileQuery?.removeEventListener('change', syncToastPositi
 <template>
   <UApp>
     <NuxtLoadingIndicator color="rgb(var(--color-primary-500))" :height="2" :duration="200" :throttle="150" />
+    <AppConfirmDialog />
     <ClientOnly>
       <Toaster
         class="app-toaster"

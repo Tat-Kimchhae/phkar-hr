@@ -7,6 +7,7 @@ import type { Employee, PayrollAdjustment, PayrollPeriod, PayrollRun } from '~/t
 
 const { t } = useI18n()
 const notify = useNotify()
+const { confirm } = useConfirm()
 const { can } = usePermission()
 const api = useHrApi()
 const canManagePayroll = computed(() => can('payroll.manage'))
@@ -130,18 +131,22 @@ function resetForm() {
 
 async function removeAdjustment(adjustment: PayrollAdjustment) {
   if (saving.value) return
-  if (!window.confirm(t('common.confirmDelete', { name: adjustment.name }))) return
-  saving.value = true
-  error.value = ''
-  try {
-    await api.payroll.adjustments.delete(adjustment.id)
-    notify.success(t('toast.adjustmentDeleted'), undefined, `payroll-adjustment-delete:${adjustment.id}`)
-    await load()
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : t('common.deleteError')
-  } finally {
-    saving.value = false
-  }
+  await confirm({
+    title: t('confirm.deleteTitle'),
+    message: t('confirm.deleteMessage', { name: adjustment.name }),
+    confirmLabel: t('common.delete'),
+    onConfirm: async () => {
+      saving.value = true
+      error.value = ''
+      try {
+        await api.payroll.adjustments.delete(adjustment.id)
+        notify.success(t('toast.adjustmentDeleted'), undefined, `payroll-adjustment-delete:${adjustment.id}`)
+        await load()
+      } finally {
+        saving.value = false
+      }
+    },
+  })
 }
 
 function money(value: number, code: string): string {

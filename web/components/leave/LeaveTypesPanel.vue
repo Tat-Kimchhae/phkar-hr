@@ -8,6 +8,7 @@ import { isRealApi } from '~/composables/useRealApi'
 
 const { t } = useI18n()
 const notify = useNotify()
+const { confirm } = useConfirm()
 const api = useHrApi()
 const realApi = isRealApi('leave')
 const rows = ref<LeaveType[]>([])
@@ -92,25 +93,29 @@ async function save() {
 
 async function remove(type: LeaveType) {
   if (saving.value) return
-  if (!window.confirm(t('common.confirmDelete', { name: type.name }))) return
-  saving.value = true
-  try {
-    const [balances, requests] = await Promise.all([
-      api.leave.balances.list({ filter: { leaveTypeId: type.id } }),
-      api.leave.requests.list({ filter: { leaveTypeId: type.id } }),
-    ])
-    if (balances.total > 0 || requests.total > 0) {
-      error.value = t('leave.typeInUse')
-      return
-    }
-    await api.leave.types.delete(type.id)
-    notify.success(t('toast.leaveTypeDeleted'), undefined, `leave-type-delete:${type.id}`)
-    await load()
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : t('common.deleteError')
-  } finally {
-    saving.value = false
-  }
+  await confirm({
+    title: t('confirm.deleteTitle'),
+    message: t('confirm.deleteMessage', { name: type.name }),
+    confirmLabel: t('common.delete'),
+    onConfirm: async () => {
+      saving.value = true
+      try {
+        const [balances, requests] = await Promise.all([
+          api.leave.balances.list({ filter: { leaveTypeId: type.id } }),
+          api.leave.requests.list({ filter: { leaveTypeId: type.id } }),
+        ])
+        if (balances.total > 0 || requests.total > 0) {
+          error.value = t('leave.typeInUse')
+          throw new Error(error.value)
+        }
+        await api.leave.types.delete(type.id)
+        notify.success(t('toast.leaveTypeDeleted'), undefined, `leave-type-delete:${type.id}`)
+        await load()
+      } finally {
+        saving.value = false
+      }
+    },
+  })
 }
 
 onMounted(load)

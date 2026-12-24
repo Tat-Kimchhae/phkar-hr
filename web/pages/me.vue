@@ -288,7 +288,7 @@ const showSkeleton = useDelayedPending(computed(() => !loadError.value && (loadi
               <table class="w-full text-left text-sm">
                 <thead class="text-slate-500"><tr><th class="py-2 pr-4">{{ t('leave.startDate') }}</th><th class="py-2 pr-4">{{ t('leave.endDate') }}</th><th class="py-2 pr-4">{{ t('leave.days') }}</th><th class="py-2">{{ t('leave.status') }}</th></tr></thead>
                 <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-                  <tr v-for="request in leaveRequests" :key="request.id"><td class="py-3 pr-4">{{ request.startDate }}</td><td class="py-3 pr-4">{{ request.endDate }}</td><td class="py-3 pr-4">{{ request.days }}</td><td class="py-3">{{ t(`leave.statuses.${request.status}`) }}</td></tr>
+                  <tr v-for="request in leaveRequests" :key="request.id"><td class="py-3 pr-4">{{ request.startDate }}</td><td class="py-3 pr-4">{{ request.endDate }}</td><td class="py-3 pr-4">{{ request.days }}</td><td class="py-3"><AppStatusBadge :status="request.status" :label="t(`leave.statuses.${request.status}`)" /></td></tr>
                 </tbody>
               </table>
             </div>
@@ -336,7 +336,10 @@ const showSkeleton = useDelayedPending(computed(() => !loadError.value && (loadi
             <p v-if="!corrections.length" class="mt-4 text-sm text-slate-500 dark:text-slate-400">{{ t('common.empty') }}</p>
             <ul v-else class="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
               <li v-for="correction in corrections" :key="correction.id" class="py-3">
-                <p class="text-sm font-medium text-slate-900 dark:text-white">{{ correction.reason }} · {{ t(`attendance.statuses.${correction.status}`) }}</p>
+                <div class="flex flex-wrap items-center gap-2">
+                  <p class="text-sm font-medium text-slate-900 dark:text-white">{{ correction.reason }}</p>
+                  <AppStatusBadge :status="correction.status" :label="t(`attendance.statuses.${correction.status}`)" />
+                </div>
                 <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">{{ correction.reviewerComment || formatDateTime(correction.createdAt) }}</p>
               </li>
             </ul>

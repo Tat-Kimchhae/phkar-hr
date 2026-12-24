@@ -70,6 +70,7 @@ export const HR_API_ROUTES: Record<string, {
   'leave-requests': {
     module: 'leave',
     path: 'leave/requests',
+    listKey: 'requests',
     queryParams: ['status', 'employeeId', 'from', 'to', 'page', 'limit'],
     writeFields: ['leaveTypeId', 'startDate', 'endDate', 'startHalf', 'endHalf', 'reason', 'attachmentPath'],
     actionMethods: { approve: 'PATCH', reject: 'PATCH', cancel: 'PATCH' },
@@ -77,21 +78,25 @@ export const HR_API_ROUTES: Record<string, {
   'leave-my-requests': {
     module: 'leave',
     path: 'leave/requests/me',
+    listKey: 'requests',
     queryParams: ['status', 'page', 'limit'],
   },
   'attendance-logs': {
     module: 'attendance',
     path: 'attendance',
+    listKey: 'logs',
     queryParams: ['status', 'from', 'to', 'employeeId', 'branchId', 'departmentId', 'page', 'limit'],
   },
   'attendance-my-logs': {
     module: 'attendance',
     path: 'attendance/me',
+    listKey: 'logs',
     queryParams: ['status', 'from', 'to', 'page', 'limit'],
   },
   'attendance-corrections': {
     module: 'attendance',
     path: 'attendance/corrections',
+    listKey: 'corrections',
     queryParams: ['status', 'employeeId', 'from', 'to', 'page', 'limit'],
     writeFields: ['workDate', 'requestedCheckIn', 'requestedCheckOut', 'reason'],
     actionMethods: { approve: 'PATCH', reject: 'PATCH' },
@@ -99,6 +104,7 @@ export const HR_API_ROUTES: Record<string, {
   'attendance-my-corrections': {
     module: 'attendance',
     path: 'attendance/corrections/me',
+    listKey: 'corrections',
     queryParams: ['status', 'from', 'to', 'page', 'limit'],
   },
 }

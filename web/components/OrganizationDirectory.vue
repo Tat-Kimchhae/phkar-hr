@@ -12,6 +12,7 @@ type DirectoryRow = Branch | Department | Position | AttendanceLocation
 const props = defineProps<{ kind: DirectoryKind }>()
 const { t } = useI18n()
 const notify = useNotify()
+const { confirm } = useConfirm()
 const { can } = usePermission()
 const api = useHrApi()
 const rows = ref<DirectoryRow[]>([])
@@ -202,26 +203,30 @@ async function save() {
 async function remove(row: DirectoryRow) {
   if (saving.value) return
   const name = 'title' in row ? row.title : row.name
-  if (!window.confirm(t('common.confirmDelete', { name }))) return
-  saving.value = true
-  try {
-    if (props.kind === 'branches') await api.organization.branches.delete(row.id)
-    else if (props.kind === 'departments') await api.organization.departments.delete(row.id)
-    else if (props.kind === 'positions') await api.organization.positions.delete(row.id)
-    else await api.organization.attendanceLocations.delete(row.id)
-    const messageKeys: Record<DirectoryKind, string> = {
-      branches: 'toast.branchDeleted',
-      departments: 'toast.departmentDeleted',
-      positions: 'toast.positionDeleted',
-      locations: 'toast.locationDeleted',
-    }
-    notify.success(t(messageKeys[props.kind]), undefined, `organization-${props.kind}-delete:${row.id}`)
-    await load()
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : t('common.deleteError')
-  } finally {
-    saving.value = false
-  }
+  await confirm({
+    title: t('confirm.deleteTitle'),
+    message: t('confirm.deleteMessage', { name }),
+    confirmLabel: t('common.delete'),
+    onConfirm: async () => {
+      saving.value = true
+      try {
+        if (props.kind === 'branches') await api.organization.branches.delete(row.id)
+        else if (props.kind === 'departments') await api.organization.departments.delete(row.id)
+        else if (props.kind === 'positions') await api.organization.positions.delete(row.id)
+        else await api.organization.attendanceLocations.delete(row.id)
+        const messageKeys: Record<DirectoryKind, string> = {
+          branches: 'toast.branchDeleted',
+          departments: 'toast.departmentDeleted',
+          positions: 'toast.positionDeleted',
+          locations: 'toast.locationDeleted',
+        }
+        notify.success(t(messageKeys[props.kind]), undefined, `organization-${props.kind}-delete:${row.id}`)
+        await load()
+      } finally {
+        saving.value = false
+      }
+    },
+  })
 }
 
 function departmentDepth(department: Department): number {

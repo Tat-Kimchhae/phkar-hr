@@ -10,6 +10,7 @@ const route = useRoute()
 const api = useHrApi()
 const { can } = usePermission()
 const notify = useNotify()
+const { confirm } = useConfirm()
 const auth = useAuthStore()
 const realEmployeesApi = isRealApi('employees')
 const realLeaveApi = isRealApi('leave')
@@ -217,22 +218,31 @@ async function terminateEmployee() {
     return
   }
   terminationError.value = ''
-  try {
-    employee.value = await api.employees.employees.action<Employee>(
-      employee.value.id,
-      'terminate',
-      {
-        terminationDate: terminationDate.value,
-        terminationReason: terminationReason.value.trim(),
-      },
-    )
-    terminationDialogOpen.value = false
-    notify.success(t('employees.terminated'), undefined, `employee-terminate:${employee.value.id}`)
-  } catch (cause) {
-    if (!isApiToastHandled(cause)) {
-      terminationError.value = cause instanceof Error ? cause.message : t('common.saveError')
-    }
-  }
+  const target = employee.value
+  await confirm({
+    title: t('confirm.terminateTitle'),
+    message: t('confirm.terminateMessage', { name: `${target.firstName} ${target.lastName}` }),
+    confirmLabel: t('employees.terminate'),
+    onConfirm: async () => {
+      try {
+        employee.value = await api.employees.employees.action<Employee>(
+          target.id,
+          'terminate',
+          {
+            terminationDate: terminationDate.value,
+            terminationReason: terminationReason.value.trim(),
+          },
+        )
+        terminationDialogOpen.value = false
+        notify.success(t('employees.terminated'), undefined, `employee-terminate:${target.id}`)
+      } catch (cause) {
+        if (!isApiToastHandled(cause)) {
+          terminationError.value = cause instanceof Error ? cause.message : t('common.saveError')
+        }
+        throw cause
+      }
+    },
+  })
 }
 
 function cellLabel(column: string): string {
@@ -262,7 +272,10 @@ const tabSkeleton = useDelayedPending(computed(() => detailLoading.value && !det
             <p v-if="employee.firstNameKh || employee.lastNameKh" class="mt-1 text-sm text-slate-500">{{ employee.firstNameKh }} {{ employee.lastNameKh }}</p>
           </div>
         </div>
-        <p class="mt-1 text-sm text-slate-500">{{ employee.employeeNo }} · {{ t(`employees.statuses.${employee.status}`) }}</p>
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <span class="text-sm text-slate-500">{{ employee.employeeNo }}</span>
+          <AppStatusBadge :status="employee.status" :label="t(`employees.statuses.${employee.status}`)" />
+        </div>
       </div>
       <div class="flex gap-2">
         <button v-if="realEmployeesApi && can('employees.manage') && employee.status !== 'terminated'" type="button" class="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950" @click="openTerminationDialog">{{ t('employees.terminate') }}</button>

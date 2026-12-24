@@ -198,7 +198,8 @@ function runPayslips(runId: string): Payslip[] {
         <article v-for="run in runs" :key="run.id" class="flex flex-wrap items-center justify-between gap-3 p-5">
           <button type="button" class="text-left" @click="selectRun(run.id)">
             <span class="block font-semibold">{{ periodName(run.periodId) }}</span>
-            <span class="mt-1 block text-sm text-slate-500">{{ t('payroll.employeeCount', { count: slipCount(run.id) }) }} · {{ t(`payroll.statuses.${run.status}`) }}</span>
+            <span class="mt-1 block text-sm text-slate-500">{{ t('payroll.employeeCount', { count: slipCount(run.id) }) }}</span>
+            <AppStatusBadge class="mt-2" :status="run.status" :label="t(`payroll.statuses.${run.status}`)" />
           </button>
           <div class="flex flex-wrap items-center gap-2">
             <button v-if="canManagePayroll && run.status === 'processing'" type="button" :disabled="busy" class="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" @click="selectRun(run.id); changeRunStatus('completed')">{{ t('payroll.approvePayroll') }}</button>
@@ -210,7 +211,13 @@ function runPayslips(runId: string): Payslip[] {
       </div>
       <div v-if="selectedRun" class="border-t border-slate-200 dark:border-slate-800">
         <div class="flex flex-wrap items-center justify-between gap-3 p-5">
-          <div><h3 class="font-semibold">{{ t('payroll.payslips') }} · {{ periodName(selectedRun.periodId) }}</h3><p class="text-sm text-slate-500">{{ t('payroll.runStatus') }}: {{ t(`payroll.statuses.${selectedRun.status}`) }}</p></div>
+          <div>
+            <h3 class="font-semibold">{{ t('payroll.payslips') }} · {{ periodName(selectedRun.periodId) }}</h3>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <span class="text-sm text-slate-500">{{ t('payroll.runStatus') }}</span>
+              <AppStatusBadge :status="selectedRun.status" :label="t(`payroll.statuses.${selectedRun.status}`)" />
+            </div>
+          </div>
           <span v-if="selectedRun.status === 'locked'" class="text-sm font-medium text-slate-500">{{ t('payroll.readOnly') }}</span>
         </div>
         <div v-if="runPayslips(selectedRun.id).length === 0" class="px-5 pb-5 text-sm text-slate-500">{{ t('payroll.noPayslips') }}</div>

@@ -10,6 +10,7 @@ type InboxSection = 'mine' | 'review' | 'overtime'
 
 const { t } = useI18n()
 const notify = useNotify()
+const { confirm } = useConfirm()
 const auth = useAuthStore()
 const api = useHrApi()
 const realApi = isRealApi('attendance')
@@ -162,7 +163,21 @@ async function createRequest() {
   }
 }
 
-async function review(id: string, type: 'corrections' | 'overtime', decision: 'approved' | 'rejected') {
+async function review(id: string, type: 'corrections' | 'overtime', decision: 'approved' | 'rejected', name: string) {
+  if (!canReview.value || savingId.value) return
+  if (decision === 'rejected') {
+    await confirm({
+      title: t('confirm.rejectTitle'),
+      message: t('confirm.rejectMessage', { name }),
+      confirmLabel: t('attendance.reject'),
+      onConfirm: () => saveReview(id, type, decision),
+    })
+    return
+  }
+  await saveReview(id, type, decision)
+}
+
+async function saveReview(id: string, type: 'corrections' | 'overtime', decision: 'approved' | 'rejected') {
   if (!canReview.value || savingId.value) return
   rowErrors[id] = ''
   savingId.value = id
@@ -182,6 +197,7 @@ async function review(id: string, type: 'corrections' | 'overtime', decision: 'a
     await load()
   } catch (cause) {
     rowErrors[id] = cause instanceof Error ? cause.message : t('common.saveError')
+    if (decision === 'rejected') throw cause
   } finally {
     savingId.value = ''
   }
@@ -234,7 +250,7 @@ async function review(id: string, type: 'corrections' | 'overtime', decision: 'a
           <li v-for="item in corrections" :key="item.id" class="space-y-2 p-5">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <h3 class="font-semibold">{{ item.workDate }}</h3>
-              <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ item.status }}</span>
+              <AppStatusBadge :status="item.status" :label="t(`attendance.statuses.${item.status}`)" />
             </div>
             <p class="text-sm text-slate-600 dark:text-slate-300">{{ item.reason }}</p>
             <p class="text-xs text-slate-500">{{ t('attendance.requestedCheckIn') }}: {{ item.requestedCheckIn || t('common.notSet') }} · {{ t('attendance.requestedCheckOut') }}: {{ item.requestedCheckOut || t('common.notSet') }}</p>
@@ -262,8 +278,8 @@ async function review(id: string, type: 'corrections' | 'overtime', decision: 'a
         </div>
         <p v-if="rowErrors[item.id]" role="alert" class="text-sm text-red-600">{{ rowErrors[item.id] }}</p>
         <div class="flex justify-end gap-2">
-          <button :disabled="Boolean(savingId)" class="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 disabled:opacity-50 dark:border-red-900 dark:text-red-400" @click="review(item.id, 'corrections', 'rejected')">{{ t('attendance.reject') }}</button>
-          <button :disabled="Boolean(savingId)" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" @click="review(item.id, 'corrections', 'approved')">{{ t('attendance.approveCorrection') }}</button>
+          <button :disabled="Boolean(savingId)" class="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 disabled:opacity-50 dark:border-red-900 dark:text-red-400" @click="review(item.id, 'corrections', 'rejected', `${employeeName(item.employeeId)} · ${item.workDate}`)">{{ t('attendance.reject') }}</button>
+          <button :disabled="Boolean(savingId)" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" @click="review(item.id, 'corrections', 'approved', `${employeeName(item.employeeId)} · ${item.workDate}`)">{{ t('attendance.approveCorrection') }}</button>
         </div>
       </li>
     </ul>
@@ -279,8 +295,8 @@ async function review(id: string, type: 'corrections' | 'overtime', decision: 'a
         </div>
         <p v-if="rowErrors[item.id]" role="alert" class="text-sm text-red-600">{{ rowErrors[item.id] }}</p>
         <div class="flex justify-end gap-2">
-          <button :disabled="Boolean(savingId)" class="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 disabled:opacity-50 dark:border-red-900 dark:text-red-400" @click="review(item.id, 'overtime', 'rejected')">{{ t('attendance.reject') }}</button>
-          <button :disabled="Boolean(savingId)" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" @click="review(item.id, 'overtime', 'approved')">{{ t('attendance.approveOvertime') }}</button>
+          <button :disabled="Boolean(savingId)" class="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 disabled:opacity-50 dark:border-red-900 dark:text-red-400" @click="review(item.id, 'overtime', 'rejected', `${employeeName(item.employeeId)} · ${item.workDate}`)">{{ t('attendance.reject') }}</button>
+          <button :disabled="Boolean(savingId)" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" @click="review(item.id, 'overtime', 'approved', `${employeeName(item.employeeId)} · ${item.workDate}`)">{{ t('attendance.approveOvertime') }}</button>
         </div>
       </li>
     </ul>

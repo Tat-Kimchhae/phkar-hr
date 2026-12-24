@@ -5,7 +5,7 @@ import type { AttendanceDaySummary } from '~/composables/useAttendance'
 import type { AttendanceLog } from '~/types'
 import { isRealApi } from '~/composables/useRealApi'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const api = useHrApi()
 const auth = useAuthStore()
 const realApi = isRealApi('attendance')
@@ -72,7 +72,9 @@ onMounted(load)
             <td class="whitespace-nowrap px-5 py-3">{{ log.workDate }}</td>
             <td class="whitespace-nowrap px-5 py-3">{{ log.checkIn ? dayjs(log.checkIn).format('HH:mm') : t('common.notSet') }}</td>
             <td class="whitespace-nowrap px-5 py-3">{{ log.checkOut ? dayjs(log.checkOut).format('HH:mm') : t('common.notSet') }}</td>
-            <td class="px-5 py-3">{{ log.status }}</td>
+            <td class="px-5 py-3">
+              <AppStatusBadge :status="log.status" :label="te(`attendance.statuses.${log.status}`) ? t(`attendance.statuses.${log.status}`) : log.status" />
+            </td>
           </tr>
         </tbody>
       </table>
@@ -95,7 +97,7 @@ onMounted(load)
               </div>
             </td>
             <td class="whitespace-nowrap px-5 py-3">{{ row.checkIn ? dayjs(row.checkIn).format('HH:mm') : t('common.notSet') }}</td>
-            <td class="px-5 py-3"><span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300">{{ t(`attendance.statuses.${row.status}`) }}</span></td>
+            <td class="px-5 py-3"><AppStatusBadge :status="row.status" :label="t(`attendance.statuses.${row.status}`)" /></td>
           </tr>
         </tbody>
       </table>

@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "nuxt dev",
     "build": "nuxt build",
+    "test": "node --test tests/apiAdapters.test.mjs",
     "typecheck": "nuxt typecheck"
   },
   "dependencies": {

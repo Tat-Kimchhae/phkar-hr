@@ -5,7 +5,7 @@ import { useDelayedPending } from '~/composables/useDelayedPending'
 import { isRealApi } from '~/composables/useRealApi'
 import type { AttendanceLog, Employee } from '~/types'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const api = useHrApi()
 const auth = useAuthStore()
 const realApi = isRealApi('attendance')
@@ -176,7 +176,9 @@ onMounted(load)
               <td class="whitespace-nowrap px-5 py-3">{{ log.workDate }}</td>
               <td class="whitespace-nowrap px-5 py-3">{{ log.checkIn ? dayjs(log.checkIn).format('HH:mm') : t('common.notSet') }}</td>
               <td class="whitespace-nowrap px-5 py-3">{{ log.checkOut ? dayjs(log.checkOut).format('HH:mm') : t('common.notSet') }}</td>
-              <td class="whitespace-nowrap px-5 py-3">{{ log.status }}</td>
+              <td class="whitespace-nowrap px-5 py-3">
+                <AppStatusBadge :status="log.status" :label="te(`attendance.statuses.${log.status}`) ? t(`attendance.statuses.${log.status}`) : log.status" />
+              </td>
               <td v-if="!realApi" class="whitespace-nowrap px-5 py-3"><NuxtLink :to="`/attendance/logs/${log.id}`" class="font-medium text-emerald-700 hover:underline dark:text-emerald-400">{{ t('attendance.viewDetails') }}</NuxtLink></td>
             </tr>
           </tbody>

@@ -9,6 +9,7 @@ import { isRealApi } from '~/composables/useRealApi'
 
 const { t } = useI18n()
 const notify = useNotify()
+const { confirm } = useConfirm()
 const auth = useAuthStore()
 const api = useHrApi()
 const realApi = isRealApi('leave')
@@ -188,18 +189,23 @@ async function submit() {
 
 async function cancelRequest(request: LeaveRequest) {
   if (saving.value) return
-  if (!window.confirm(t('leave.confirmCancel'))) return
-  error.value = ''
-  saving.value = true
-  try {
-    await api.leave.cancel(request.id)
-    notify.success(t('toast.leaveCancelled'), undefined, `leave-cancel:${request.id}`)
-    await load()
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : t('common.saveError')
-  } finally {
-    saving.value = false
-  }
+  const name = `${typeName(request.leaveTypeId)} · ${request.startDate} – ${request.endDate}`
+  await confirm({
+    title: t('confirm.cancelTitle'),
+    message: t('confirm.cancelMessage', { name }),
+    confirmLabel: t('leave.cancelRequest'),
+    onConfirm: async () => {
+      error.value = ''
+      saving.value = true
+      try {
+        await api.leave.cancel(request.id)
+        notify.success(t('toast.leaveCancelled'), undefined, `leave-cancel:${request.id}`)
+        await load()
+      } finally {
+        saving.value = false
+      }
+    },
+  })
 }
 
 onMounted(load)

@@ -5,6 +5,7 @@ import { useNotify } from '~/composables/useNotify'
 
 const { t } = useI18n()
 const notify = useNotify()
+const { confirm } = useConfirm()
 const auth = useAuthStore()
 const { can } = usePermission()
 const api = useHrApi()
@@ -66,6 +67,20 @@ async function review(request: LeaveRequest, status: 'approved' | 'rejected') {
     rowErrors[request.id] = t('leave.commentRequired')
     return
   }
+  if (status === 'rejected') {
+    const name = `${employeeName(request.employeeId)} · ${typeName(request.leaveTypeId)} · ${request.startDate} – ${request.endDate}`
+    await confirm({
+      title: t('confirm.rejectTitle'),
+      message: t('confirm.rejectMessage', { name }),
+      confirmLabel: t('leave.reject'),
+      onConfirm: () => saveReview(request, status),
+    })
+    return
+  }
+  await saveReview(request, status)
+}
+
+async function saveReview(request: LeaveRequest, status: 'approved' | 'rejected') {
   savingId.value = request.id
   error.value = ''
   try {
@@ -75,6 +90,7 @@ async function review(request: LeaveRequest, status: 'approved' | 'rejected') {
     await load()
   } catch (cause) {
     rowErrors[request.id] = cause instanceof Error ? cause.message : t('common.saveError')
+    if (status === 'rejected') throw cause
   } finally {
     savingId.value = ''
   }

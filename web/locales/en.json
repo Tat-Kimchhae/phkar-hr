@@ -272,6 +272,7 @@
     "loadError": "Could not load the data.",
     "saveError": "Could not save the changes.",
     "deleteError": "Could not delete the record.",
+    "actionError": "The action could not be completed.",
     "invalidForm": "Please check the entered values.",
     "required": "This field is required.",
     "invalidEmail": "Enter a valid email address.",
@@ -285,6 +286,7 @@
     "add": "Add",
     "edit": "Edit",
     "delete": "Delete",
+    "reject": "Reject",
     "actions": "Actions",
     "empty": "No records found.",
     "notSet": "Not set",
@@ -295,6 +297,16 @@
     "saveEmployee": "Save employee",
     "yes": "Yes",
     "no": "No"
+  },
+  "confirm": {
+    "deleteTitle": "Delete this item?",
+    "deleteMessage": "Are you sure you want to delete {name}? This action cannot be undone.",
+    "terminateTitle": "Terminate employee?",
+    "terminateMessage": "Are you sure you want to terminate {name}? This action cannot be undone.",
+    "rejectTitle": "Reject this request?",
+    "rejectMessage": "Are you sure you want to reject {name}?",
+    "cancelTitle": "Cancel this request?",
+    "cancelMessage": "Are you sure you want to cancel {name}?"
   },
   "organization": {
     "sections": "Organization sections",

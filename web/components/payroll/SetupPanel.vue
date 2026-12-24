@@ -36,6 +36,7 @@ interface CatalogRow {
 
 const { t } = useI18n()
 const notify = useNotify()
+const { confirm } = useConfirm()
 const { can } = usePermission()
 const api = useHrApi()
 const canManagePayroll = computed(() => can('payroll.manage'))
@@ -219,33 +220,38 @@ async function save() {
 
 async function remove(kind: CatalogKind, row: CatalogRow) {
   if (saving.value) return
-  if (!window.confirm(t('common.confirmDelete', { name: textValueFrom(row, 'name') || textValueFrom(row, 'fromCurrency') }))) return
-  saving.value = true
-  error.value = ''
-  try {
-    switch (kind) {
-      case 'salaryStructures': await api.payroll.salaryStructures.delete(row.id); break
-      case 'allowances': await api.payroll.allowances.delete(row.id); break
-      case 'deductions': await api.payroll.deductions.delete(row.id); break
-      case 'taxRules': await api.payroll.taxRules.delete(row.id); break
-      case 'socialSecurityRules': await api.payroll.socialSecurityRules.delete(row.id); break
-      case 'exchangeRates': await api.payroll.exchangeRates.delete(row.id); break
-    }
-    const messageKeys: Record<CatalogKind, string> = {
-      salaryStructures: 'toast.salaryStructureDeleted',
-      allowances: 'toast.allowanceDeleted',
-      deductions: 'toast.deductionDeleted',
-      taxRules: 'toast.taxRuleDeleted',
-      socialSecurityRules: 'toast.socialSecurityRuleDeleted',
-      exchangeRates: 'toast.exchangeRateDeleted',
-    }
-    notify.success(t(messageKeys[kind]), undefined, `payroll-catalog-delete:${kind}:${row.id}`)
-    await load()
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : t('common.deleteError')
-  } finally {
-    saving.value = false
-  }
+  const name = textValueFrom(row, 'name') || textValueFrom(row, 'fromCurrency')
+  await confirm({
+    title: t('confirm.deleteTitle'),
+    message: t('confirm.deleteMessage', { name }),
+    confirmLabel: t('common.delete'),
+    onConfirm: async () => {
+      saving.value = true
+      error.value = ''
+      try {
+        switch (kind) {
+          case 'salaryStructures': await api.payroll.salaryStructures.delete(row.id); break
+          case 'allowances': await api.payroll.allowances.delete(row.id); break
+          case 'deductions': await api.payroll.deductions.delete(row.id); break
+          case 'taxRules': await api.payroll.taxRules.delete(row.id); break
+          case 'socialSecurityRules': await api.payroll.socialSecurityRules.delete(row.id); break
+          case 'exchangeRates': await api.payroll.exchangeRates.delete(row.id); break
+        }
+        const messageKeys: Record<CatalogKind, string> = {
+          salaryStructures: 'toast.salaryStructureDeleted',
+          allowances: 'toast.allowanceDeleted',
+          deductions: 'toast.deductionDeleted',
+          taxRules: 'toast.taxRuleDeleted',
+          socialSecurityRules: 'toast.socialSecurityRuleDeleted',
+          exchangeRates: 'toast.exchangeRateDeleted',
+        }
+        notify.success(t(messageKeys[kind]), undefined, `payroll-catalog-delete:${kind}:${row.id}`)
+        await load()
+      } finally {
+        saving.value = false
+      }
+    },
+  })
 }
 
 function textValueFrom(row: CatalogRow, key: string): string {

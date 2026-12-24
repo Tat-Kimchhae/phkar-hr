@@ -11,6 +11,7 @@ type AccessSection = 'users' | 'roles' | 'permissions'
 const { t } = useI18n()
 const api = useHrApi()
 const notify = useNotify()
+const { confirm } = useConfirm()
 const auth = useAuthStore()
 const section = ref<AccessSection>('users')
 const loading = ref(true)
@@ -127,20 +128,23 @@ async function deleteRole(role: Role) {
     error.value = t('access.roleInUse')
     return
   }
-  if (!window.confirm(t('common.confirmDelete', { name: role.name }))) return
-
-  saving.value = true
-  try {
-    const links = await api.access.rolePermissions.list({ filter: { roleId: role.id } })
-    await Promise.all(links.items.map(link => api.access.rolePermissions.removeByKey(link.roleId, link.permissionId)))
-    await api.access.roles.delete(role.id)
-    notify.success(t('toast.roleDeleted'), undefined, `access-role-delete:${role.id}`)
-    await load()
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : t('common.deleteError')
-  } finally {
-    saving.value = false
-  }
+  await confirm({
+    title: t('confirm.deleteTitle'),
+    message: t('confirm.deleteMessage', { name: role.name }),
+    confirmLabel: t('common.delete'),
+    onConfirm: async () => {
+      saving.value = true
+      try {
+        const links = await api.access.rolePermissions.list({ filter: { roleId: role.id } })
+        await Promise.all(links.items.map(link => api.access.rolePermissions.removeByKey(link.roleId, link.permissionId)))
+        await api.access.roles.delete(role.id)
+        notify.success(t('toast.roleDeleted'), undefined, `access-role-delete:${role.id}`)
+        await load()
+      } finally {
+        saving.value = false
+      }
+    },
+  })
 }
 
 async function saveUser(user: User) {
