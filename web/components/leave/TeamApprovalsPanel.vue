@@ -6,7 +6,9 @@ import { useNotify } from '~/composables/useNotify'
 const { t } = useI18n()
 const notify = useNotify()
 const auth = useAuthStore()
+const { can } = usePermission()
 const api = useHrApi()
+const canApprove = computed(() => ['admin', 'hr', 'manager'].includes(auth.user?.role ?? '') && can('leave.manage'))
 const requests = ref<LeaveRequest[]>([])
 const employees = ref<Employee[]>([])
 const types = ref<LeaveType[]>([])
@@ -22,7 +24,7 @@ async function load() {
   error.value = ''
   try {
     const [requestPage, employeePage, typePage] = await Promise.all([
-      api.leave.requests.list({ filter: { status: 'pending' }, sortBy: 'createdAt' }),
+      api.leave.listRequests({ filter: { status: 'pending' }, sortBy: 'createdAt' }),
       api.employees.employees.list({ sortBy: 'employeeNo' }),
       api.leave.types.list(),
     ])
@@ -49,8 +51,16 @@ function typeName(id: string): string {
   return types.value.find((type: LeaveType) => type.id === id)?.name ?? t('common.notSet')
 }
 
+function halfDayLabel(request: LeaveRequest): string {
+  if (request.halfDayPeriod) return t(`leave.${request.halfDayPeriod}`)
+  if (request.startHalf === true || request.endHalf === true) return t('leave.halfDay')
+  if (typeof request.startHalf === 'string') return t(`leave.${request.startHalf}`)
+  if (typeof request.endHalf === 'string') return t(`leave.${request.endHalf}`)
+  return ''
+}
+
 async function review(request: LeaveRequest, status: 'approved' | 'rejected') {
-  if (savingId.value) return
+  if (savingId.value || !canApprove.value || request.employeeId === auth.user?.employeeId) return
   rowErrors[request.id] = ''
   if (status === 'rejected' && !comments[request.id]?.trim()) {
     rowErrors[request.id] = t('leave.commentRequired')
@@ -93,7 +103,7 @@ onMounted(load)
               <h3 class="font-semibold">{{ employeeName(request.employeeId) }}</h3>
             </div>
             <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">{{ typeName(request.leaveTypeId) }} · {{ request.startDate }} – {{ request.endDate }}</p>
-            <p class="mt-1 text-sm text-slate-500">{{ t('leave.daysRequested', { days: request.days }) }}<span v-if="request.halfDayPeriod"> · {{ t(`leave.${request.halfDayPeriod}`) }}</span></p>
+            <p class="mt-1 text-sm text-slate-500">{{ t('leave.daysRequested', { days: request.days }) }}<span v-if="halfDayLabel(request)"> · {{ halfDayLabel(request) }}</span></p>
             <p v-if="request.reason" class="mt-2 text-sm">{{ request.reason }}</p>
             <span v-if="request.attachmentPath" class="mt-2 block text-sm text-slate-500">{{ t('leave.attachment') }}: {{ request.attachmentPath }}</span>
           </div>
@@ -104,7 +114,7 @@ onMounted(load)
           <textarea v-model="comments[request.id]" rows="2" class="control" />
         </label>
         <p v-if="rowErrors[request.id]" role="alert" class="text-sm text-red-600">{{ rowErrors[request.id] }}</p>
-        <div class="flex justify-end gap-2">
+        <div v-if="canApprove && request.employeeId !== auth.user?.employeeId" class="flex justify-end gap-2">
           <button type="button" :disabled="Boolean(savingId)" class="rounded-lg border border-red-300 px-4 py-2 text-sm font-medium text-red-700 disabled:opacity-50 dark:border-red-900 dark:text-red-400" @click="review(request, 'rejected')">{{ t('leave.reject') }}</button>
           <button type="button" :disabled="Boolean(savingId)" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" @click="review(request, 'approved')">{{ savingId === request.id ? t('common.saving') : t('leave.approve') }}</button>
         </div>

@@ -541,7 +541,7 @@ export default defineEventHandler(async (event) => {
           const pendingDays = data.leaveRequests
             .filter(request => request.employeeId === balance.employeeId && request.leaveTypeId === balance.leaveTypeId && request.status === 'pending')
             .reduce((sum, request) => sum + request.days, 0)
-          return { ...balance, pendingDays, remaining: Math.max(0, balance.entitled - balance.used - pendingDays) }
+          return { ...balance, pendingDays, remaining: balance.entitled - balance.used - pendingDays }
         })
       return { items, total: items.length }
     }
@@ -584,6 +584,14 @@ export default defineEventHandler(async (event) => {
     const sample = items[0] ?? Object.fromEntries((emptyResourceColumns[resource] ?? []).map(key => [key, null])) as DataRow
     assertColumns(resource, body, sample)
     if (resource === 'leave-requests' && typeof body.startDate === 'string' && typeof body.endDate === 'string' && body.endDate < body.startDate) return fail(422, 'endDate must not precede startDate.')
+    if (resource === 'leave-requests' && body.days === undefined && typeof body.startDate === 'string' && typeof body.endDate === 'string') {
+      const start = Date.parse(`${body.startDate}T00:00:00.000Z`)
+      const end = Date.parse(`${body.endDate}T00:00:00.000Z`)
+      if (!Number.isFinite(start) || !Number.isFinite(end)) return fail(422, 'Leave request dates must be valid.')
+      body.days = body.startHalf || body.endHalf
+        ? 0.5
+        : Math.floor((end - start) / 86_400_000) + 1
+    }
     if (resource === 'payslips' && typeof body.payrollRunId === 'string' && data.payrollRuns.some(run => run.id === body.payrollRunId && run.status === 'locked')) return fail(422, 'Locked payroll runs are read-only.')
     if (resource === 'payslip-items' && typeof body.payslipId === 'string') {
       const slip = data.payslips.find(item => item.id === body.payslipId)

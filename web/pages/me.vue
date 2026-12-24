@@ -71,9 +71,9 @@ async function loadSelfService() {
     if (!employeeId) return
     const [employeeRecord, balancePage, leaveTypePage, leavePage, logPage, correctionPage, payslipPage, itemPage] = await Promise.all([
       api.employees.employees.getById(employeeId),
-      api.leave.balances.list({ filter: { employeeId } }),
+      api.leave.listMyBalances(dayjs().year(), employeeId),
       api.leave.types.list(),
-      api.leave.requests.list({ filter: { employeeId } }),
+      api.leave.listMyRequests(employeeId),
       api.attendance.logs.list({ filter: { employeeId } }),
       api.attendance.corrections.list({ filter: { employeeId } }),
       api.payroll.payslips.list({ sortBy: 'issuedAt', sortDirection: 'desc' }),
@@ -277,7 +277,7 @@ const showSkeleton = useDelayedPending(computed(() => !loadError.value && (loadi
             <ul v-else class="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
               <li v-for="balance in balances" :key="balance.id" class="flex justify-between gap-3 py-3 text-sm">
                 <span class="text-slate-700 dark:text-slate-200">{{ leaveTypeNames.get(balance.leaveTypeId) || t('common.notSet') }} · {{ balance.year }}</span>
-                <span class="text-slate-600 dark:text-slate-300">{{ t('me.daysAvailable', { days: balance.openingBalance + balance.accruedDays - balance.usedDays - balance.pendingDays }) }}</span>
+                <span class="text-slate-600 dark:text-slate-300">{{ t('me.daysAvailable', { days: balance.remaining ?? t('common.notSet') }) }}</span>
               </li>
             </ul>
           </article>

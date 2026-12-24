@@ -8,7 +8,7 @@ export interface LeaveType extends BaseRecord {
   isPaid: boolean
   carryOver: boolean
   requiresAttachment: boolean
-  maxDaysPerRequest: number
+  maxDaysPerRequest?: number
 }
 
 export interface LeaveBalance extends BaseRecord {
@@ -17,6 +17,8 @@ export interface LeaveBalance extends BaseRecord {
   year: number
   entitled: number
   used: number
+  pendingDays?: number
+  remaining?: number
 }
 
 export interface LeaveRequest extends BaseRecord {
@@ -25,12 +27,24 @@ export interface LeaveRequest extends BaseRecord {
   startDate: string
   endDate: string
   days: number
-  startHalf: string | null
-  endHalf: string | null
+  startHalf: boolean | string | null
+  endHalf: boolean | string | null
+  halfDayPeriod?: string | null
   reason: string | null
   attachmentPath: string | null
   status: LeaveRequestStatus
   approvedBy: string | null
   approvedAt: string | null
   cancelledAt: string | null
+  reviewerComment?: string | null
+}
+
+export interface CreateLeaveRequest {
+  leaveTypeId: string
+  startDate: string
+  endDate: string
+  startHalf?: boolean
+  endHalf?: boolean
+  reason?: string
+  attachmentPath?: string
 }

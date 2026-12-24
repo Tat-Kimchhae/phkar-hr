@@ -9,19 +9,19 @@ type LeaveSection = 'myLeave' | 'approvals' | 'types' | 'holidays' | 'calendar'
 const { t } = useI18n()
 const auth = useAuthStore()
 const { can } = usePermission()
-const isAdmin = computed(() => auth.user?.role === 'admin')
-const canReview = computed(() => can('leave.manage'))
+const canManageTypes = computed(() => ['admin', 'hr'].includes(auth.user?.role ?? '') && can('leave.manage'))
+const canReview = computed(() => ['admin', 'hr', 'manager'].includes(auth.user?.role ?? '') && can('leave.manage'))
 const section = ref<LeaveSection>('myLeave')
 
-watch([isAdmin, canReview], () => {
-  if (section.value === 'types' && !isAdmin.value) section.value = 'myLeave'
+watch([canManageTypes, canReview], () => {
+  if (section.value === 'types' && !canManageTypes.value) section.value = 'myLeave'
   if (section.value === 'approvals' && !canReview.value) section.value = 'myLeave'
 })
 
 const tabs = computed<Array<{ key: LeaveSection; label: string; visible: boolean }>>(() => [
   { key: 'myLeave' as const, label: 'myLeave', visible: true },
   { key: 'approvals' as const, label: 'teamApprovals', visible: canReview.value },
-  { key: 'types' as const, label: 'leaveTypes', visible: isAdmin.value },
+  { key: 'types' as const, label: 'leaveTypes', visible: canManageTypes.value },
   { key: 'holidays' as const, label: 'holidayCalendar', visible: true },
   { key: 'calendar' as const, label: 'leaveCalendar', visible: true },
 ])
@@ -45,7 +45,7 @@ const visibleTabs = computed(() => tabs.value.filter((item: { visible: boolean }
 
     <MyLeavePanel v-if="section === 'myLeave'" />
     <TeamApprovalsPanel v-else-if="section === 'approvals' && canReview" />
-    <LeaveTypesPanel v-else-if="section === 'types' && isAdmin" />
+    <LeaveTypesPanel v-else-if="section === 'types' && canManageTypes" />
     <LeaveCalendarPanel v-else-if="section === 'holidays'" mode="holidays" />
     <LeaveCalendarPanel v-else-if="section === 'calendar'" mode="leaveCalendar" />
   </div>

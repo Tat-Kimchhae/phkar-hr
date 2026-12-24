@@ -4,10 +4,12 @@ import AppTransition from '~/components/app/AppTransition.vue'
 import type { LeaveType } from '~/types'
 import { useDelayedPending } from '~/composables/useDelayedPending'
 import { useNotify } from '~/composables/useNotify'
+import { isRealApi } from '~/composables/useRealApi'
 
 const { t } = useI18n()
 const notify = useNotify()
 const api = useHrApi()
+const realApi = isRealApi('leave')
 const rows = ref<LeaveType[]>([])
 const loading = ref(true)
 const saving = ref(false)
@@ -150,7 +152,7 @@ onMounted(load)
             <td class="px-5 py-3">{{ t(type.requiresAttachment ? 'common.yes' : 'common.no') }}</td>
             <td class="whitespace-nowrap px-5 py-3">
               <button class="mr-3 text-emerald-700 hover:underline dark:text-emerald-400" @click="openForm(type)">{{ t('common.edit') }}</button>
-              <button :disabled="saving" class="text-red-600 hover:underline disabled:opacity-50" @click="remove(type)">{{ t('common.delete') }}</button>
+              <button v-if="!realApi" :disabled="saving" class="text-red-600 hover:underline disabled:opacity-50" @click="remove(type)">{{ t('common.delete') }}</button>
             </td>
           </tr>
         </tbody>

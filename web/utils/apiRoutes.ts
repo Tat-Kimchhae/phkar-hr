@@ -51,6 +51,34 @@ export const HR_API_ROUTES: Record<string, {
     ],
     actionMethods: { terminate: 'PATCH' },
   },
+  'leave-types': {
+    module: 'leave',
+    path: 'leave/types',
+    queryParams: [],
+    writeFields: ['name', 'daysPerYear', 'isPaid', 'carryOver', 'requiresAttachment', 'maxDaysPerRequest'],
+  },
+  'leave-balances': {
+    module: 'leave',
+    path: 'leave/balances/me',
+    queryParams: ['year'],
+  },
+  'leave-balance-summaries': {
+    module: 'leave',
+    path: 'leave/balances/me',
+    queryParams: ['year'],
+  },
+  'leave-requests': {
+    module: 'leave',
+    path: 'leave/requests',
+    queryParams: ['status', 'employeeId', 'from', 'to', 'page', 'limit'],
+    writeFields: ['leaveTypeId', 'startDate', 'endDate', 'startHalf', 'endHalf', 'reason', 'attachmentPath'],
+    actionMethods: { approve: 'PATCH', reject: 'PATCH', cancel: 'PATCH' },
+  },
+  'leave-my-requests': {
+    module: 'leave',
+    path: 'leave/requests/me',
+    queryParams: ['status', 'page', 'limit'],
+  },
 }
 
 export function resolveHrApi(

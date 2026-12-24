@@ -180,7 +180,7 @@ export function useRestApi<T>(path: string) {
         throw error
       }
     },
-    create<TResult = T>(record: Omit<T, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>): Promise<TResult> {
+    create<TResult = T, TBody extends object = Omit<T, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>>(record: TBody): Promise<TResult> {
       const requestUrl: string = url
       return requestWithAuth<TResult>(requestUrl, { method: 'POST', body: prepareWriteBody(record) })
         .then(result => normalizeResponse(result))
