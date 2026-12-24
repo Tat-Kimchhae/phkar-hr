@@ -44,7 +44,7 @@ async function load() {
   try {
     const [holidayPage, requestPage, employeePage, typePage] = await Promise.all([
       api.organization.holidays.list({ sortBy: 'date' }),
-      api.leave.requests.list({ filter: { status: 'approved' } }),
+      api.leave.listRequests({ filter: { status: 'approved' } }),
       api.employees.employees.list({ sortBy: 'employeeNo' }),
       api.leave.types.list(),
     ])
@@ -72,7 +72,16 @@ function eventsForDay(day: Dayjs): Array<{ id: string; label: string; kind: 'hol
       const type = types.value.find((item: LeaveType) => item.id === request.leaveTypeId)
       if (!employee) continue
       const name = `${employee.firstName} ${employee.lastName}`
-      const halfDay = request.halfDayPeriod ? ` · ${t(`leave.${request.halfDayPeriod}`)}` : ''
+      const period = request.halfDayPeriod
+        ? t(`leave.${request.halfDayPeriod}`)
+        : request.startHalf === true || request.endHalf === true
+          ? t('leave.halfDay')
+          : typeof request.startHalf === 'string'
+            ? t(`leave.${request.startHalf}`)
+            : typeof request.endHalf === 'string'
+              ? t(`leave.${request.endHalf}`)
+              : ''
+      const halfDay = period ? ` · ${period}` : ''
       events.push({
         id: request.id,
         label: `${name} · ${type?.name ?? t('leave.leaveType')}${halfDay}`,

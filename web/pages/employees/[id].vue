@@ -10,7 +10,9 @@ const route = useRoute()
 const api = useHrApi()
 const { can } = usePermission()
 const notify = useNotify()
+const auth = useAuthStore()
 const realEmployeesApi = isRealApi('employees')
+const realLeaveApi = isRealApi('leave')
 const employee = ref<Employee | null>(null)
 const branches = ref<Array<{ id: string; name: string }>>([])
 const departments = ref<Array<{ id: string; name: string }>>([])
@@ -167,9 +169,17 @@ async function loadTab(tab: string) {
       case 'loans':
         detailRows.value = stringifyRows((await api.payroll.employeeLoans.list({ filter: { employeeId: id } })).items)
         break
-      case 'leaveBalances':
-        detailRows.value = stringifyRows((await api.leave.balances.list({ filter: { employeeId: id } })).items)
+      case 'leaveBalances': {
+        if (realLeaveApi && id !== auth.user?.employeeId) {
+          detailError.value = t('employees.leaveBalancesApiScopeUnavailable')
+          break
+        }
+        const balancePage = realLeaveApi
+          ? await api.leave.listMyBalances(new Date().getFullYear(), id)
+          : await api.leave.balances.list({ filter: { employeeId: id } })
+        detailRows.value = stringifyRows(balancePage.items)
         break
+      }
       case 'attendance':
         detailRows.value = stringifyRows((await api.attendance.logs.list({ filter: { employeeId: id }, sortBy: 'checkInAt', sortDirection: 'desc' })).items)
         break

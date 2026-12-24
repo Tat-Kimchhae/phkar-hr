@@ -30,6 +30,7 @@ export type {
   RefreshToken,
 } from './access'
 export type {
+  CreateLeaveRequest,
   LeaveType,
   LeaveBalance,
   LeaveRequest,

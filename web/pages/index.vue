@@ -88,7 +88,7 @@ const day = dayjs().format('YYYY-MM-DD')
 const manager = computed(() => auth.user?.role === 'manager')
 const financeRole = computed(() => auth.user?.role === 'admin' || auth.user?.role === 'hr')
 const canAddEmployee = computed(() => can('employees.manage'))
-const canApproveLeave = computed(() => can('leave.manage'))
+const canApproveLeave = computed(() => ['admin', 'hr', 'manager'].includes(auth.user?.role ?? '') && can('leave.manage'))
 const canRunPayroll = computed(() => can('payroll.manage'))
 const actionCount = computed(() => Number(canAddEmployee.value) + Number(canApproveLeave.value) + Number(canRunPayroll.value))
 
@@ -430,7 +430,7 @@ async function loadDashboard() {
     const approvalRows: PendingApproval[] = []
     if (canApproveLeave.value) {
       for (const request of leavePage.items) {
-        if (manager.value && request.employeeId === auth.user?.employeeId) continue
+        if (request.employeeId === auth.user?.employeeId) continue
         const leaveType = leaveTypes.value.find(type => type.id === request.leaveTypeId)?.name ?? copy.value.leave
         approvalRows.push({
           id: request.id,
@@ -495,6 +495,7 @@ async function loadDashboard() {
 
 async function reviewApproval(approval: PendingApproval, decision: 'approve' | 'reject') {
   if (savingApprovalId.value) return
+  if (approval.kind === 'leave' && (!canApproveLeave.value || approval.employeeId === auth.user?.employeeId)) return
   savingApprovalId.value = approval.id
   approvalError.value = ''
   try {
