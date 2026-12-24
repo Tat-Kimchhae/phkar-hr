@@ -2,9 +2,11 @@
 import dayjs from 'dayjs'
 import type { AttendanceMonthSummary } from '~/composables/useAttendance'
 import { useDelayedPending } from '~/composables/useDelayedPending'
+import { isRealApi } from '~/composables/useRealApi'
 
 const { t } = useI18n()
 const api = useHrApi()
+const realApi = isRealApi('attendance')
 const month = ref(dayjs().format('YYYY-MM'))
 const rows = ref<AttendanceMonthSummary[]>([])
 const loading = ref(true)
@@ -12,6 +14,7 @@ const error = ref('')
 const showSkeleton = useDelayedPending(computed(() => loading.value && !error.value))
 
 async function load() {
+  if (realApi) return
   loading.value = true
   error.value = ''
   try {
@@ -32,9 +35,10 @@ onMounted(load)
   <section class="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
     <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5 dark:border-slate-800">
       <div><h2 class="text-lg font-semibold">{{ t('attendance.monthlySummary') }}</h2><p class="mt-1 text-sm text-slate-500">{{ t('attendance.summaryDescription') }}</p></div>
-      <input v-model="month" type="month" class="attendance-control w-auto">
+      <input v-if="!realApi" v-model="month" type="month" class="attendance-control w-auto">
     </header>
-    <div v-if="showSkeleton && !error" class="p-5" aria-hidden="true"><SkeletonTable :rows="6" :columns="6" /></div>
+    <div v-if="realApi" class="p-8 text-center text-sm text-slate-500">{{ t('attendance.monthlySummaryUnavailable') }}</div>
+    <div v-else-if="showSkeleton && !error" class="p-5" aria-hidden="true"><SkeletonTable :rows="6" :columns="6" /></div>
     <div v-else-if="error" role="alert" class="m-5 rounded-lg bg-red-50 p-4 text-sm text-red-700 dark:bg-red-950 dark:text-red-300">
       <p>{{ error }}</p><button class="mt-2 underline" @click="load">{{ t('common.retry') }}</button>
     </div>

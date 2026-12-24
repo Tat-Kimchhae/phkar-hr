@@ -13,6 +13,7 @@ import type { AttendanceDaySummary } from '~/composables/useAttendance'
 import type { ChartData, ChartOptions } from 'chart.js'
 import { useDelayedPending } from '~/composables/useDelayedPending'
 import { useNotify } from '~/composables/useNotify'
+import { isRealApi } from '~/composables/useRealApi'
 import DashboardStatCard from '~/components/dashboard/DashboardStatCard.vue'
 import DashboardTodayCard from '~/components/dashboard/DashboardTodayCard.vue'
 import DashboardListCard from '~/components/dashboard/DashboardListCard.vue'
@@ -64,6 +65,7 @@ const { t, locale } = useI18n()
 const auth = useAuthStore()
 const { can } = usePermission()
 const api = useHrApi()
+const realAttendanceApi = isRealApi('attendance')
 const chartsApi = useRestApi<DashboardCharts>('dashboard/charts')
 const notify = useNotify()
 const loading = ref(true)
@@ -89,6 +91,7 @@ const manager = computed(() => auth.user?.role === 'manager')
 const financeRole = computed(() => auth.user?.role === 'admin' || auth.user?.role === 'hr')
 const canAddEmployee = computed(() => can('employees.manage'))
 const canApproveLeave = computed(() => ['admin', 'hr', 'manager'].includes(auth.user?.role ?? '') && can('leave.manage'))
+const canReviewAttendance = computed(() => ['admin', 'hr', 'manager'].includes(auth.user?.role ?? ''))
 const canRunPayroll = computed(() => can('payroll.manage'))
 const actionCount = computed(() => Number(canAddEmployee.value) + Number(canApproveLeave.value) + Number(canRunPayroll.value))
 
@@ -260,13 +263,16 @@ const statCards = computed(() => {
   const stats = chartData.value?.stats
   const fallbackMetric = (value: number): DashboardMetric => ({ value, previous: value, series: [] })
   const activeCount = employees.value.filter(employee => employee.status === 'active').length
-  return [
+  const cards = [
     { key: 'headcount', label: t('dashboard.headcount'), metric: stats?.headcount ?? fallbackMetric(activeCount), accent: 'blue' as const, icon: 'users' as const, to: '/employees' },
     { key: 'checkedIn', label: t('dashboard.checkedIn'), metric: stats?.checkedIn ?? fallbackMetric(checkedInToday.value), accent: 'green' as const, icon: 'check' as const, to: '/attendance' },
     { key: 'late', label: t('dashboard.late'), metric: stats?.late ?? fallbackMetric(lateToday.value.length), accent: 'amber' as const, icon: 'clock' as const, to: '/attendance' },
     { key: 'onLeave', label: t('dashboard.onLeave'), metric: stats?.onLeave ?? fallbackMetric(attendanceSummary.value.filter(item => item.status === 'on_leave').length), accent: 'violet' as const, icon: 'leave' as const, to: '/leave' },
     { key: 'pending', label: t('dashboard.pendingApprovals'), metric: stats?.pending ?? fallbackMetric(approvals.value.length), accent: 'rose' as const, icon: 'inbox' as const, to: can('leave.manage') ? '/leave' : '/attendance' },
   ]
+  return realAttendanceApi
+    ? cards.filter(card => !['checkedIn', 'late', 'onLeave'].includes(card.key))
+    : cards
 })
 
 const chartLocale = computed(() => locale.value === 'km' ? 'km-KH' : 'en-US')
@@ -401,7 +407,6 @@ async function loadDashboard() {
   try {
     const [
       employeePage,
-      attendancePage,
       leavePage,
       documentPage,
       contractPage,
@@ -410,7 +415,6 @@ async function loadDashboard() {
       typePage,
     ] = await Promise.all([
       api.employees.employees.list({ pageSize: 100 }),
-      api.attendance.summary.list({ filters: { date: day }, pageSize: 100 }),
       api.leave.requests.list({ filter: { status: 'pending' }, sortBy: 'createdAt', sortDirection: 'desc', pageSize: 100 }),
       api.employees.documents.list({ pageSize: 100 }),
       api.employees.contracts.list({ pageSize: 100 }),
@@ -419,7 +423,9 @@ async function loadDashboard() {
       api.leave.types.list({ pageSize: 100 }),
     ])
     employees.value = employeePage.items
-    attendanceSummary.value = attendancePage.items
+    attendanceSummary.value = realAttendanceApi
+      ? []
+      : (await api.attendance.summary.list({ filters: { date: day }, pageSize: 100 })).items
     notifications.value = notificationPage.items
     leaveTypes.value = typePage.items
     upcomingHolidays.value = holidayPage.items
@@ -441,11 +447,13 @@ async function loadDashboard() {
         })
       }
     }
-    if (can('attendance.manage')) {
-      const [correctionPage, overtimePage] = await Promise.all([
-        api.attendance.corrections.list({ filter: { status: 'pending' }, sortBy: 'createdAt', sortDirection: 'desc', pageSize: 100 }),
-        api.attendance.overtime.list({ filter: { status: 'pending' }, sortBy: 'workDate', sortDirection: 'desc', pageSize: 100 }),
-      ])
+    if (canReviewAttendance.value) {
+      const correctionPage = await api.attendance.corrections.list({
+        filter: { status: 'pending' },
+        sortBy: 'createdAt',
+        sortDirection: 'desc',
+        pageSize: 100,
+      })
       for (const record of correctionPage.items) {
         if (manager.value && record.employeeId === auth.user?.employeeId) continue
         approvalRows.push({
@@ -456,15 +464,23 @@ async function loadDashboard() {
           description: record.reason,
         })
       }
-      for (const record of overtimePage.items) {
-        if (manager.value && record.employeeId === auth.user?.employeeId) continue
-        approvalRows.push({
-          id: record.id,
-          employeeId: record.employeeId,
-          kind: 'overtime',
-          date: record.workDate,
-          description: copy.value.hours(record.hours),
+      if (!realAttendanceApi) {
+        const overtimePage = await api.attendance.overtime.list({
+          filter: { status: 'pending' },
+          sortBy: 'workDate',
+          sortDirection: 'desc',
+          pageSize: 100,
         })
+        for (const record of overtimePage.items) {
+          if (manager.value && record.employeeId === auth.user?.employeeId) continue
+          approvalRows.push({
+            id: record.id,
+            employeeId: record.employeeId,
+            kind: 'overtime',
+            date: record.workDate,
+            description: copy.value.hours(record.hours),
+          })
+        }
       }
     }
     approvals.value = approvalRows.sort((left, right) => right.date.localeCompare(left.date))
@@ -496,6 +512,7 @@ async function loadDashboard() {
 async function reviewApproval(approval: PendingApproval, decision: 'approve' | 'reject') {
   if (savingApprovalId.value) return
   if (approval.kind === 'leave' && (!canApproveLeave.value || approval.employeeId === auth.user?.employeeId)) return
+  if (approval.kind !== 'leave' && !canReviewAttendance.value) return
   savingApprovalId.value = approval.id
   approvalError.value = ''
   try {
@@ -505,7 +522,7 @@ async function reviewApproval(approval: PendingApproval, decision: 'approve' | '
       notify.success(t(decision === 'approve' ? 'toast.leaveApproved' : 'toast.leaveRejected'), undefined, `dashboard-approval:${approval.id}`)
     } else if (approval.kind === 'correction') {
       if (decision === 'approve') await api.attendance.approveCorrection(approval.id)
-      else await api.attendance.rejectCorrection(approval.id, '')
+      else await api.attendance.rejectCorrection(approval.id)
       notify.success(t(decision === 'approve' ? 'toast.correctionApproved' : 'toast.correctionRejected'), undefined, `dashboard-approval:${approval.id}`)
     } else {
       if (decision === 'approve') await api.attendance.approveOvertime(approval.id)
@@ -581,6 +598,10 @@ onBeforeUnmount(() => themeObserver?.disconnect())
         </section>
 
         <section class="grid grid-cols-1 items-stretch gap-5 md:grid-cols-2 xl:grid-cols-12" :aria-label="t('dashboard.charts.section')">
+          <div v-if="realAttendanceApi" class="dashboard-card flex min-h-[360px] items-center justify-center p-6 text-center text-sm text-slate-500 md:col-span-2 xl:col-span-12">
+            {{ t('attendance.dashboardSummaryUnavailable') }}
+          </div>
+          <template v-else>
           <ChartsAppChartCard
             class="md:col-span-1 xl:col-span-8"
             :title="t('dashboard.charts.attendance', { days: attendanceRange })"
@@ -611,6 +632,7 @@ onBeforeUnmount(() => themeObserver?.disconnect())
             :checked-in-summary="copy.checkedIn"
             :rate-label="copy.checkInRate"
           />
+          </template>
         </section>
 
         <section class="grid grid-cols-1 items-stretch gap-5 md:grid-cols-2 xl:grid-cols-3">
@@ -695,8 +717,8 @@ onBeforeUnmount(() => themeObserver?.disconnect())
                   <time class="text-[11px] text-slate-400">{{ formatDate(approval.date) }}</time>
                 </div>
                 <div class="flex shrink-0 flex-col items-end gap-1">
-                  <button type="button" :disabled="Boolean(savingApprovalId)" class="text-xs font-semibold text-emerald-700 hover:underline disabled:opacity-50 dark:text-emerald-300" @click="reviewApproval(approval, 'approve')">{{ savingApprovalId === approval.id ? t('common.saving') : copy.approve }}</button>
-                  <button type="button" :disabled="Boolean(savingApprovalId)" class="text-xs font-medium text-rose-700 hover:underline disabled:opacity-50 dark:text-rose-300" @click="reviewApproval(approval, 'reject')">{{ copy.reject }}</button>
+                  <button v-if="approval.kind === 'leave' ? canApproveLeave : canReviewAttendance" type="button" :disabled="Boolean(savingApprovalId)" class="text-xs font-semibold text-emerald-700 hover:underline disabled:opacity-50 dark:text-emerald-300" @click="reviewApproval(approval, 'approve')">{{ savingApprovalId === approval.id ? t('common.saving') : copy.approve }}</button>
+                  <button v-if="approval.kind === 'leave' ? canApproveLeave : canReviewAttendance" type="button" :disabled="Boolean(savingApprovalId)" class="text-xs font-medium text-rose-700 hover:underline disabled:opacity-50 dark:text-rose-300" @click="reviewApproval(approval, 'reject')">{{ copy.reject }}</button>
                 </div>
               </li>
             </ul>
