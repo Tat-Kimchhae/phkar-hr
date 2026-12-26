@@ -223,13 +223,15 @@ export default defineEventHandler(async (event) => {
   const segments = (getRouterParam(event, 'path') ?? '').split('/').filter(Boolean)
   const method = getMethod(event)
   const headers = getRequestHeaders(event)
-  const jwtSecret = String(useRuntimeConfig(event).hrApiJwtSecret ?? '')
+  const runtimeConfig = useRuntimeConfig(event)
+  const jwtSecret = String(runtimeConfig.hrApiJwtSecret ?? '')
 
   if (segments[0] === 'auth' && segments[1] === 'login' && method === 'POST') {
     const body = await readBody<{ email?: string; password?: string }>(event)
     if (!body.email || !body.password) return fail(422, 'email and password are required.')
+    const demoPassword = String(runtimeConfig.public.demoPassword ?? '')
     const user = data.users.find(record => record.email.toLowerCase() === body.email!.trim().toLowerCase()
-      && record.password === body.password)
+      && demoPassword !== '' && demoPassword === body.password)
     if (!user?.isActive) return fail(401, 'Invalid email or password.')
 
     const tokenBytes = crypto.getRandomValues(new Uint8Array(32))

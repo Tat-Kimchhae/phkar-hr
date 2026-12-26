@@ -7,7 +7,6 @@ import { resolveHrApi } from '~/utils/apiRoutes'
 interface DemoAccount {
   name: string
   email: string
-  password: string
   role: string
 }
 
@@ -30,10 +29,13 @@ const SESSION_STORAGE_KEY = 'phkar-hr-demo-session'
 let refreshInFlight: Promise<boolean> | null = null
 
 export const demoAccounts: readonly DemoAccount[] = [
-  { name: 'Admin User', email: 'admin@phkarhr.local', password: 'admin123', role: 'admin' },
-  { name: 'HR User', email: 'hr@phkarhr.local', password: 'hr123', role: 'hr' },
-  { name: 'Manager User', email: 'manager@phkarhr.local', password: 'manager123', role: 'manager' },
-  { name: 'Employee User', email: 'employee@phkarhr.local', password: 'employee123', role: 'employee' },
+  { name: 'Sokha Chan', email: 'admin@phkarhr.local', role: 'admin' },
+  { name: 'Dara Sok', email: 'hr@phkarhr.local', role: 'hr' },
+  { name: 'Sophea Lim', email: 'manager@phkarhr.local', role: 'manager' },
+  { name: 'Vanna Chea', email: 'manager2@phkarhr.local', role: 'manager' },
+  { name: 'Bopha Khim', email: 'employee@phkarhr.local', role: 'employee' },
+  { name: 'Rithy Mao', email: 'employee2@phkarhr.local', role: 'employee' },
+  { name: 'Sreyneang Heng', email: 'employee3@phkarhr.local', role: 'employee' },
 ]
 
 export function homeFor(role: string): string {

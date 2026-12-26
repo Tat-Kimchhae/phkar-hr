@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { z } from 'zod'
 import { demoAccounts, homeFor, useAuthStore } from '~/stores/auth'
-import { resolveHrApi } from '~/utils/apiRoutes'
 
 definePageMeta({
   layout: false,
@@ -11,11 +10,8 @@ const { t } = useI18n()
 const notify = useNotify()
 const auth = useAuthStore()
 const config = useRuntimeConfig()
-const realAuth = resolveHrApi(
-  'auth',
-  String(config.public.hrApiModules ?? ''),
-  String(config.public.hrApiBase ?? ''),
-).real
+const showDemoLogin = String(config.public.demoLogin).toLowerCase() === 'true'
+const demoPassword = String(config.public.demoPassword ?? '')
 const email = ref('')
 const password = ref('')
 const errorMessage = ref('')
@@ -26,11 +22,11 @@ const loginSchema = z.object({
   password: z.string().min(1),
 })
 
-const demoUsers = demoAccounts.map(({ name, role, email: accountEmail, password: accountPassword }) => ({
+const demoUsers = demoAccounts.map(({ name, role, email: accountEmail }) => ({
   name,
   role,
   email: accountEmail,
-  password: accountPassword,
+  password: demoPassword,
 }))
 
 async function submitLogin() {
@@ -122,17 +118,18 @@ function selectAccount(account: typeof demoUsers[number]) {
             </button>
           </form>
 
-          <div v-if="!realAuth" class="mt-6 border-t border-slate-200 pt-5 dark:border-slate-800">
+          <div v-if="showDemoLogin" class="mt-6 border-t border-slate-200 pt-5 dark:border-slate-800">
             <h2 class="text-sm font-semibold">{{ t('auth.demoAccounts') }}</h2>
             <ul class="mt-3 space-y-2">
-              <li v-for="account in demoUsers" :key="account.role">
+              <li v-for="account in demoUsers" :key="account.email">
                 <button
                   type="button"
                   class="flex w-full items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-left text-sm hover:bg-emerald-50 dark:bg-slate-900 dark:hover:bg-slate-800"
                   @click="selectAccount(account)"
                 >
                   <span>
-                    <span class="block font-medium">{{ t(`auth.roles.${account.role}`) }}</span>
+                    <span class="block font-medium">{{ account.name }}</span>
+                    <span class="block text-xs text-slate-500 dark:text-slate-400">{{ t(`auth.roles.${account.role}`) }}</span>
                     <span class="text-xs text-slate-500 dark:text-slate-400">{{ account.email }}</span>
                   </span>
                   <span class="text-xs text-emerald-700 dark:text-emerald-400">{{ t('auth.useAccount') }}</span>

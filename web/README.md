@@ -11,14 +11,25 @@ npm install
 npm run dev
 ```
 
-Nuxt prints the local development URL when the server starts. Demo sign-in accounts are:
+Nuxt prints the local development URL when the server starts. Set `NUXT_PUBLIC_DEMO_LOGIN=true` and `NUXT_PUBLIC_DEMO_PASSWORD` in `.env` to show the demo account list and enable demo sign-in. For API-backed demo sign-in, set `NUXT_PUBLIC_DEMO_PASSWORD` to the same value as the API's `DEMO_PASSWORD`. All demo accounts use the configured password:
 
-| Role | Email | Password |
+| Name | Role | Email |
 | --- | --- | --- |
-| Admin | `admin@phkarhr.local` | `admin123` |
-| HR | `hr@phkarhr.local` | `hr123` |
-| Manager | `manager@phkarhr.local` | `manager123` |
-| Employee | `employee@phkarhr.local` | `employee123` |
+| Sokha Chan | Admin | `admin@phkarhr.local` |
+| Dara Sok | HR | `hr@phkarhr.local` |
+| Sophea Lim | Manager | `manager@phkarhr.local` |
+| Vanna Chea | Manager | `manager2@phkarhr.local` |
+| Bopha Khim | Employee | `employee@phkarhr.local` |
+| Rithy Mao | Employee | `employee2@phkarhr.local` |
+| Sreyneang Heng | Employee | `employee3@phkarhr.local` |
+
+To replace the API database with the full demo dataset, run the following from `api/`. This permanently deletes all existing application data; the command refuses to run unless explicitly enabled:
+
+```powershell
+$env:ALLOW_DEMO_SEED = 'true'
+$env:DEMO_PASSWORD = 'your-demo-password'
+npm run seed:demo
+```
 
 Useful checks:
 

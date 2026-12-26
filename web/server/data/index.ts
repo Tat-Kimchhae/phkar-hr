@@ -171,10 +171,13 @@ export const emergencyContacts: EmergencyContact[] = employees.slice(0, 8).map((
 )
 
 export const users: User[] = [
-  row('1', { employeeId: null, email: 'admin@phkarhr.local', password: 'admin123', isActive: true, lastLoginAt: null }),
-  row('2', { employeeId: employees[1]!.id, email: 'hr@phkarhr.local', password: 'hr123', isActive: true, lastLoginAt: null }),
-  row('3', { employeeId: employees[2]!.id, email: 'manager@phkarhr.local', password: 'manager123', isActive: true, lastLoginAt: null }),
-  row('4', { employeeId: employees[3]!.id, email: 'employee@phkarhr.local', password: 'employee123', isActive: true, lastLoginAt: null }),
+  row('1', { employeeId: employees[0]!.id, email: 'admin@phkarhr.local', password: '', isActive: true, lastLoginAt: null }),
+  row('2', { employeeId: employees[1]!.id, email: 'hr@phkarhr.local', password: '', isActive: true, lastLoginAt: null }),
+  row('3', { employeeId: employees[2]!.id, email: 'manager@phkarhr.local', password: '', isActive: true, lastLoginAt: null }),
+  row('4', { employeeId: employees[3]!.id, email: 'manager2@phkarhr.local', password: '', isActive: true, lastLoginAt: null }),
+  row('5', { employeeId: employees[4]!.id, email: 'employee@phkarhr.local', password: '', isActive: true, lastLoginAt: null }),
+  row('6', { employeeId: employees[5]!.id, email: 'employee2@phkarhr.local', password: '', isActive: true, lastLoginAt: null }),
+  row('7', { employeeId: employees[6]!.id, email: 'employee3@phkarhr.local', password: '', isActive: true, lastLoginAt: null }),
 ]
 
 export const roles: Role[] = [
@@ -194,7 +197,10 @@ export const roleUsers: RoleUser[] = [
   join({ userId: '1', roleId: '1' }),
   join({ userId: '2', roleId: '2' }),
   join({ userId: '3', roleId: '3' }),
-  join({ userId: '4', roleId: '4' }),
+  join({ userId: '4', roleId: '3' }),
+  join({ userId: '5', roleId: '4' }),
+  join({ userId: '6', roleId: '4' }),
+  join({ userId: '7', roleId: '4' }),
 ]
 export const permissionRoles: PermissionRole[] = permissions.flatMap((permission) => {
   const name = permissionNames[Number(permission.id) - 1]
