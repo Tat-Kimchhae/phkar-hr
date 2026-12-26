@@ -6,6 +6,9 @@ describe("PrismaUsersRepository", () => {
   const update = jest.fn<(...args: any[]) => any>();
   const findUnique = jest.fn<(...args: any[]) => any>();
   const findMany = jest.fn<(...args: any[]) => any>();
+  const findUsers = jest.fn<(...args: any[]) => any>();
+  const countUsers = jest.fn<(...args: any[]) => any>();
+  const findRoles = jest.fn<(...args: any[]) => any>();
   const transaction = {
     user: { findUnique: jest.fn<(...args: any[]) => any>() },
     role: { findMany: jest.fn<(...args: any[]) => any>() },
@@ -23,7 +26,8 @@ describe("PrismaUsersRepository", () => {
   beforeEach(() => {
     jest.resetAllMocks();
     repository = new PrismaUsersRepository({
-      user: { update, findUnique },
+      user: { update, findUnique, findMany: findUsers, count: countUsers },
+      role: { findMany: findRoles },
       roleUser: { findMany },
       $transaction,
     } as unknown as PrismaService);
@@ -51,6 +55,63 @@ describe("PrismaUsersRepository", () => {
     expect(findMany).toHaveBeenCalledWith({
       where: { userId: 1n },
       select: { role: { select: { name: true } } },
+    });
+  });
+
+  it("returns paginated users with linked employee and role names without secrets", async () => {
+    findUsers.mockResolvedValue([{
+      id: 3n,
+      employeeId: 7n,
+      email: "person@example.com",
+      isActive: true,
+      mustChangePassword: false,
+      lastLoginAt: null,
+      roleUsers: [{ role: { name: "hr" } }],
+      employee: {
+        id: 7n,
+        employeeNo: "E007",
+        firstName: "Person",
+        lastName: "Example",
+        firstNameKh: "",
+        lastNameKh: "",
+      },
+    }]);
+    countUsers.mockResolvedValue(31);
+
+    await expect(repository.findMany({ page: 2, limit: 10, search: "person" })).resolves.toEqual({
+      users: [{
+        id: 3n,
+        employeeId: 7n,
+        email: "person@example.com",
+        isActive: true,
+        mustChangePassword: false,
+        lastLoginAt: null,
+        roles: ["hr"],
+        employee: {
+          id: 7n,
+          employeeNo: "E007",
+          firstName: "Person",
+          lastName: "Example",
+          firstNameKh: "",
+          lastNameKh: "",
+        },
+      }],
+      total: 31,
+    });
+    expect(findUsers).toHaveBeenCalledWith(expect.objectContaining({
+      skip: 10,
+      take: 10,
+      select: expect.not.objectContaining({ password: true, refreshTokens: expect.anything() }),
+    }));
+    expect(countUsers).toHaveBeenCalledWith(expect.objectContaining({ where: expect.any(Object) }));
+  });
+
+  it("lists roles ordered by name", async () => {
+    findRoles.mockResolvedValue([{ id: 1n, name: "admin" }]);
+    await expect(repository.findManyRoles()).resolves.toEqual([{ id: 1n, name: "admin" }]);
+    expect(findRoles).toHaveBeenCalledWith({
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
     });
   });
 

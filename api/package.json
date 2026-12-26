@@ -10,6 +10,7 @@
     "start:prod": "node dist/main.js",
     "prisma:generate": "prisma generate",
     "prisma:seed": "prisma db seed",
+    "seed:demo": "tsx prisma/seed-demo.ts",
     "test": "node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config jest.config.cjs"
   },
   "dependencies": {

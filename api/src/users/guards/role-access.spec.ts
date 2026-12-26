@@ -16,6 +16,7 @@ import { LeaveRequestsController } from "../../leave/requests/leave-requests.con
 import { ROLES_KEY, Roles } from "../decorators/roles.decorator.js";
 import { RolesGuard } from "./roles.guard.js";
 import { UsersController } from "../users.controller.js";
+import { RolesController } from "../roles.controller.js";
 
 @Injectable()
 class FakeAuthGuard implements CanActivate {
@@ -127,6 +128,8 @@ describe("role metadata on real controllers", () => {
     expect(reflector.get(ROLES_KEY, LeaveRequestsController.prototype.cancel)).toBeUndefined();
     expect(reflector.get(ROLES_KEY, LeaveRequestsController.prototype.create)).toBeUndefined();
     expect(reflector.get(ROLES_KEY, UsersController.prototype.replaceRoles)).toEqual(["admin"]);
+    expect(reflector.get(ROLES_KEY, UsersController.prototype.list)).toEqual(["admin"]);
+    expect(reflector.get(ROLES_KEY, RolesController.prototype.list)).toEqual(["admin"]);
     expect(reflector.get(ROLES_KEY, UsersController.prototype.resetPassword))
       .toEqual(["admin", "hr"]);
   });

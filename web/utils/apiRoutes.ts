@@ -7,7 +7,7 @@ export const HR_API_ROUTES: Record<string, {
   listKey?: string
   queryParams?: string[]
   writeFields?: string[]
-  actionMethods?: Record<string, 'POST' | 'PATCH'>
+  actionMethods?: Record<string, 'POST' | 'PATCH' | 'PUT'>
 }> = {
   auth: { module: 'auth', path: 'auth' },
   branches: {
@@ -50,6 +50,17 @@ export const HR_API_ROUTES: Record<string, {
       'managerId',
     ],
     actionMethods: { terminate: 'PATCH' },
+  },
+  users: {
+    module: 'access',
+    path: 'users',
+    queryParams: ['page', 'limit', 'search'],
+    actionMethods: { roles: 'PUT', 'reset-password': 'POST' },
+  },
+  roles: {
+    module: 'access',
+    path: 'roles',
+    queryParams: [],
   },
   'leave-types': {
     module: 'leave',

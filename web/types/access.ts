@@ -3,9 +3,19 @@ import type { BaseRecord, JoinRecord } from './common'
 export interface User extends BaseRecord {
   employeeId: string | null
   email: string
-  password: string
+  password?: string
   isActive: boolean
   lastLoginAt: string | null
+  mustChangePassword?: boolean
+  roles?: string[]
+  employee?: {
+    id: string
+    employeeNo: string
+    firstName: string
+    lastName: string
+    firstNameKh: string
+    lastNameKh: string
+  } | null
 }
 
 export interface Role extends BaseRecord {

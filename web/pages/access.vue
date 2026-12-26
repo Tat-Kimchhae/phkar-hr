@@ -3,6 +3,7 @@ import { z } from 'zod'
 import AppSelect from '~/components/app/AppSelect.vue'
 import AppTransition from '~/components/app/AppTransition.vue'
 import { useDelayedPending } from '~/composables/useDelayedPending'
+import { isRealApi } from '~/composables/useRealApi'
 import { useNotify } from '~/composables/useNotify'
 import type { Employee, Permission, PermissionRole, Role, RoleUser, User } from '~/types'
 
@@ -13,7 +14,11 @@ const api = useHrApi()
 const notify = useNotify()
 const { confirm } = useConfirm()
 const auth = useAuthStore()
+const realApi = isRealApi('access')
 const section = ref<AccessSection>('users')
+const userPage = ref(1)
+const userPageSize = 20
+const userTotal = ref(0)
 const loading = ref(true)
 const saving = ref(false)
 const error = ref('')
@@ -24,7 +29,8 @@ const permissions = ref<Permission[]>([])
 const employees = ref<Employee[]>([])
 const rolePermissionRows = ref<PermissionRole[]>([])
 const roleUserRows = ref<RoleUser[]>([])
-const userEdits = reactive<Record<string, { employeeId: string; roleId: string }>>({})
+const userEdits = reactive<Record<string, { employeeId: string; roleId: string; roleIds: string[] }>>({})
+const roleSelectionErrors = reactive<Record<string, string>>({})
 const matrix = reactive<Record<string, string[]>>({})
 const roleDialogOpen = ref(false)
 const editingRoleId = ref<string | null>(null)
@@ -32,48 +38,82 @@ const roleFormError = ref('')
 const roleForm = reactive({
   name: '',
 })
+const passwordUser = ref<User | null>(null)
+const temporaryPassword = ref('')
+const passwordCopyError = ref('')
 
 const roleSchema = z.object({
   name: z.string().trim().min(1),
 })
+const visibleSections = computed<AccessSection[]>(() => realApi
+  ? ['users', 'roles']
+  : ['users', 'roles', 'permissions'])
+const userPageCount = computed(() => Math.max(1, Math.ceil(userTotal.value / userPageSize)))
 
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    const [userPage, rolePage, permissionPage, employeePage, rolePermissionPage, roleUserPage] = await Promise.all([
-      api.access.users.list({ sortBy: 'email' }),
-      api.access.roles.list({ sortBy: 'name' }),
-      api.access.permissions.list({ sortBy: 'name' }),
-      api.employees.employees.list({ sortBy: 'employeeNo' }),
-      api.access.rolePermissions.list(),
-      api.access.roleUsers.list(),
-    ])
-    users.value = userPage.items
-    roles.value = rolePage.items
-    permissions.value = permissionPage.items
-    employees.value = employeePage.items
-    rolePermissionRows.value = rolePermissionPage.items
-    roleUserRows.value = roleUserPage.items
+    if (realApi) {
+      const [userResult, rolePage] = await Promise.all([
+        api.access.users.list({ page: userPage.value, pageSize: userPageSize }),
+        api.access.roles.list({ sortBy: 'name' }),
+      ])
+      users.value = userResult.items
+      userTotal.value = userResult.total
+      roles.value = rolePage.items
+      permissions.value = []
+      employees.value = []
+      rolePermissionRows.value = []
+      roleUserRows.value = []
+    } else {
+      const [userResult, rolePage, permissionPage, employeePage, rolePermissionPage, roleUserPage] = await Promise.all([
+        api.access.users.list({ sortBy: 'email' }),
+        api.access.roles.list({ sortBy: 'name' }),
+        api.access.permissions.list({ sortBy: 'name' }),
+        api.employees.employees.list({ sortBy: 'employeeNo' }),
+        api.access.rolePermissions.list(),
+        api.access.roleUsers.list(),
+      ])
+      users.value = userResult.items
+      userTotal.value = userResult.total
+      roles.value = rolePage.items
+      permissions.value = permissionPage.items
+      employees.value = employeePage.items
+      rolePermissionRows.value = rolePermissionPage.items
+      roleUserRows.value = roleUserPage.items
+    }
 
     for (const user of users.value) {
-      userEdits[user.id] = { employeeId: user.employeeId ?? '', roleId: roleUserRows.value.find((link: RoleUser) => link.userId === user.id)?.roleId ?? '' }
+      const roleId = roleUserRows.value.find((link: RoleUser) => link.userId === user.id)?.roleId ?? ''
+      const roleIds = realApi
+        ? roles.value.filter((role: Role) => user.roles?.includes(role.name)).map((role: Role) => role.id)
+        : []
+      userEdits[user.id] = { employeeId: user.employeeId ?? '', roleId, roleIds }
     }
-    for (const role of roles.value) {
-      const savedCodes = rolePermissionRows.value
-        .filter((row: PermissionRole) => row.roleId === role.id)
-        .map((row: PermissionRole) => permissions.value.find((permission: Permission) => permission.id === row.permissionId)?.name)
-        .filter((code: string | undefined): code is string => Boolean(code))
-      matrix[role.id] = role.name.toLowerCase() === 'admin'
-        ? [...new Set([...savedCodes, 'access.manage'])]
-        : savedCodes.filter((code: string) => code !== 'access.manage')
-      auth.setRolePermissions(role.name.toLowerCase(), matrix[role.id]!)
+    if (!realApi) {
+      for (const role of roles.value) {
+        const savedCodes = rolePermissionRows.value
+          .filter((row: PermissionRole) => row.roleId === role.id)
+          .map((row: PermissionRole) => permissions.value.find((permission: Permission) => permission.id === row.permissionId)?.name)
+          .filter((code: string | undefined): code is string => Boolean(code))
+        matrix[role.id] = role.name.toLowerCase() === 'admin'
+          ? [...new Set([...savedCodes, 'access.manage'])]
+          : savedCodes.filter((code: string) => code !== 'access.manage')
+        auth.setRolePermissions(role.name.toLowerCase(), matrix[role.id]!)
+      }
     }
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : t('common.loadError')
   } finally {
     loading.value = false
   }
+}
+
+async function changeUserPage(nextPage: number) {
+  if (!realApi || nextPage < 1 || nextPage > userPageCount.value) return
+  userPage.value = nextPage
+  await load()
 }
 
 function openRoleForm(role?: Role) {
@@ -151,6 +191,47 @@ async function saveUser(user: User) {
   if (saving.value) return
   const edit = userEdits[user.id]
   if (!edit) return
+  if (realApi) {
+    if (edit.roleIds.length === 0) {
+      roleSelectionErrors[user.id] = t('access.atLeastOneRole')
+      return
+    }
+    delete roleSelectionErrors[user.id]
+    const roleNames = roles.value
+      .filter((role: Role) => edit.roleIds.includes(role.id))
+      .map((role: Role) => role.name)
+    const currentRoleNames = [...(user.roles ?? [])].sort()
+    if (roleNames.length === currentRoleNames.length && [...roleNames].sort().every((name, index) => name === currentRoleNames[index])) {
+      return
+    }
+
+    saving.value = true
+    error.value = ''
+    const replaceRoles = async () => {
+      await api.access.users.action<void>(user.id, 'roles', { roleNames })
+      notify.success(t('toast.userUpdated'), undefined, `access-user-updated:${user.id}`)
+      await load()
+    }
+    try {
+      if (auth.user?.id === user.id) {
+        await confirm({
+          title: t('access.confirmOwnRolesTitle'),
+          message: t('access.confirmOwnRolesMessage'),
+          confirmLabel: t('access.replaceRoles'),
+          variant: 'danger',
+          onConfirm: replaceRoles,
+        })
+      } else {
+        await replaceRoles()
+      }
+    } catch (cause) {
+      error.value = cause instanceof Error ? cause.message : t('common.saveError')
+    } finally {
+      saving.value = false
+    }
+    return
+  }
+
   saving.value = true
   error.value = ''
   try {
@@ -163,7 +244,6 @@ async function saveUser(user: User) {
     if (auth.user?.id === user.id) {
       await auth.refreshSession()
     }
-    // message.value = t('access.userSaved')
     notify.success(t('toast.userUpdated'), undefined, `access-user-updated:${user.id}`)
     await load()
   } catch (cause) {
@@ -171,6 +251,62 @@ async function saveUser(user: User) {
   } finally {
     saving.value = false
   }
+}
+
+function toggleUserRole(user: User, roleId: string, checked: boolean) {
+  const edit = userEdits[user.id]
+  if (!edit) return
+  const selected = new Set(edit.roleIds)
+  if (checked) selected.add(roleId)
+  else selected.delete(roleId)
+  if (selected.size === 0) {
+    roleSelectionErrors[user.id] = t('access.atLeastOneRole')
+    return
+  }
+  edit.roleIds = [...selected]
+  delete roleSelectionErrors[user.id]
+}
+
+async function resetUserPassword(user: User) {
+  await confirm({
+    title: t('access.confirmResetPasswordTitle'),
+    message: t('access.confirmResetPasswordMessage', { email: user.email }),
+    confirmLabel: t('access.resetPassword'),
+    variant: 'danger',
+    onConfirm: async () => {
+      if (saving.value) return
+      saving.value = true
+      passwordCopyError.value = ''
+      const generatedPassword = Array.from(
+        crypto.getRandomValues(new Uint8Array(18)),
+        value => value.toString(16).padStart(2, '0'),
+      ).join('')
+      try {
+        await api.access.users.action<void>(user.id, 'reset-password', {
+          temporaryPassword: generatedPassword,
+        })
+        passwordUser.value = user
+        temporaryPassword.value = generatedPassword
+      } finally {
+        saving.value = false
+      }
+    },
+  })
+}
+
+async function copyTemporaryPassword() {
+  try {
+    await navigator.clipboard.writeText(temporaryPassword.value)
+    passwordCopyError.value = ''
+  } catch {
+    passwordCopyError.value = t('access.passwordCopyFailed')
+  }
+}
+
+function closePasswordDialog() {
+  temporaryPassword.value = ''
+  passwordUser.value = null
+  passwordCopyError.value = ''
 }
 
 async function toggleUserStatus(user: User) {
@@ -251,7 +387,7 @@ const showSkeleton = useDelayedPending(computed(() => !error.value && (loading.v
 
     <nav class="flex gap-2 border-b border-slate-200 px-5 py-3 dark:border-slate-800" :aria-label="t('access.sections')">
       <button
-        v-for="tab in ['users', 'roles', 'permissions'] as const"
+        v-for="tab in visibleSections"
         :key="tab"
         type="button"
         class="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
@@ -284,7 +420,11 @@ const showSkeleton = useDelayedPending(computed(() => !error.value && (loading.v
               <span class="text-xs text-slate-500">{{ user.email }}</span>
             </td>
             <td class="px-5 py-3">
+              <span v-if="realApi" class="text-slate-600 dark:text-slate-300">
+                {{ user.employee ? `${user.employee.firstName} ${user.employee.lastName} (${user.employee.employeeNo})` : t('access.noEmployee') }}
+              </span>
               <AppSelect
+                v-else
                 v-model="userEdits[user.id]!.employeeId"
                 :options="employees.map((employee: Employee) => ({ label: `${employee.firstName} ${employee.lastName} (${employee.employeeNo})`, value: employee.id }))"
                 :placeholder="t('access.noEmployee')"
@@ -292,7 +432,21 @@ const showSkeleton = useDelayedPending(computed(() => !error.value && (loading.v
               />
             </td>
             <td class="px-5 py-3">
+              <div v-if="realApi" class="space-y-1">
+                <label v-for="role in roles" :key="role.id" class="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    :checked="userEdits[user.id]!.roleIds.includes(role.id)"
+                    :disabled="saving"
+                    class="size-4 accent-emerald-600"
+                    @change="toggleUserRole(user, role.id, ($event.target as HTMLInputElement).checked)"
+                  >
+                  <span>{{ role.name }}</span>
+                </label>
+                <p v-if="roleSelectionErrors[user.id]" role="alert" class="text-xs text-red-600">{{ roleSelectionErrors[user.id] }}</p>
+              </div>
               <AppSelect
+                v-else
                 v-model="userEdits[user.id]!.roleId"
                 :options="roles.map((role: Role) => ({ label: role.name, value: role.id }))"
               />
@@ -301,29 +455,40 @@ const showSkeleton = useDelayedPending(computed(() => !error.value && (loading.v
               <span class="rounded-full px-2.5 py-1 text-xs font-medium" :class="user.isActive ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'">{{ t(`access.userStatuses.${user.isActive ? 'active' : 'inactive'}`) }}</span>
             </td>
             <td class="whitespace-nowrap px-5 py-3">
-              <button type="button" :disabled="saving" class="mr-3 text-emerald-700 hover:underline dark:text-emerald-400" @click="saveUser(user)">{{ t('common.save') }}</button>
-              <button type="button" :disabled="saving" class="text-red-600 hover:underline disabled:opacity-50" @click="toggleUserStatus(user)">{{ t(user.isActive ? 'access.deactivate' : 'access.activate') }}</button>
+              <template v-if="realApi">
+                <button type="button" :disabled="saving" class="mr-3 text-emerald-700 hover:underline disabled:opacity-50 dark:text-emerald-400" @click="saveUser(user)">{{ t('access.replaceRoles') }}</button>
+                <button v-if="auth.user?.id !== user.id" type="button" :disabled="saving" class="text-red-600 hover:underline disabled:opacity-50" @click="resetUserPassword(user)">{{ t('access.resetPassword') }}</button>
+              </template>
+              <template v-else>
+                <button type="button" :disabled="saving" class="mr-3 text-emerald-700 hover:underline dark:text-emerald-400" @click="saveUser(user)">{{ t('common.save') }}</button>
+                <button type="button" :disabled="saving" class="text-red-600 hover:underline disabled:opacity-50" @click="toggleUserStatus(user)">{{ t(user.isActive ? 'access.deactivate' : 'access.activate') }}</button>
+              </template>
             </td>
           </tr>
           <tr v-if="users.length === 0"><td colspan="5" class="p-8 text-center text-slate-500">{{ t('common.empty') }}</td></tr>
         </tbody>
       </table>
+      <div v-if="realApi && userPageCount > 1" class="flex items-center justify-between border-t border-slate-200 px-5 py-3 dark:border-slate-800">
+        <button type="button" :disabled="userPage === 1 || loading" class="text-sm font-medium text-emerald-700 disabled:opacity-50 dark:text-emerald-400" @click="changeUserPage(userPage - 1)">{{ t('common.previous') }}</button>
+        <span class="text-sm text-slate-500">{{ t('employees.pagination', { page: userPage, pageCount: userPageCount }) }}</span>
+        <button type="button" :disabled="userPage === userPageCount || loading" class="text-sm font-medium text-emerald-700 disabled:opacity-50 dark:text-emerald-400" @click="changeUserPage(userPage + 1)">{{ t('common.next') }}</button>
+      </div>
     </div>
 
     <div v-else-if="section === 'roles'">
-      <div class="flex justify-end p-5 pb-0">
+      <div v-if="!realApi" class="flex justify-end p-5 pb-0">
         <button type="button" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700" @click="openRoleForm()">{{ t('access.addRole') }}</button>
       </div>
       <div v-if="roles.length === 0" class="p-8 text-center text-sm text-slate-500">{{ t('common.empty') }}</div>
       <div v-else class="overflow-x-auto p-5">
         <table class="w-full text-left text-sm">
           <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 dark:bg-slate-900">
-            <tr><th class="px-4 py-3">{{ t('access.role') }}</th><th class="px-4 py-3">{{ t('common.actions') }}</th></tr>
+            <tr><th class="px-4 py-3">{{ t('access.role') }}</th><th v-if="!realApi" class="px-4 py-3">{{ t('common.actions') }}</th></tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
             <tr v-for="role in roles" :key="role.id">
               <td class="px-4 py-3 font-medium">{{ role.name }}</td>
-              <td class="whitespace-nowrap px-4 py-3">
+              <td v-if="!realApi" class="whitespace-nowrap px-4 py-3">
                 <button type="button" class="mr-3 text-emerald-700 hover:underline dark:text-emerald-400" @click="openRoleForm(role)">{{ t('common.edit') }}</button>
                 <button type="button" :disabled="saving" class="text-red-600 hover:underline disabled:opacity-50" @click="deleteRole(role)">{{ t('common.delete') }}</button>
               </td>
@@ -333,7 +498,7 @@ const showSkeleton = useDelayedPending(computed(() => !error.value && (loading.v
       </div>
     </div>
 
-    <div v-else>
+    <div v-else-if="section === 'permissions' && !realApi">
       <p class="px-5 pt-5 text-sm text-slate-500">{{ t('access.permissionMatrixDescription') }}</p>
       <div class="overflow-x-auto p-5">
         <table class="w-full text-left text-sm">
@@ -370,7 +535,7 @@ const showSkeleton = useDelayedPending(computed(() => !error.value && (loading.v
   </section>
 
   <AppTransition name="motion-dialog">
-  <div v-if="roleDialogOpen" class="fixed inset-0 z-30 grid place-items-center bg-slate-950/50 p-4" @click.self="roleDialogOpen = false">
+  <div v-if="roleDialogOpen && !realApi" class="fixed inset-0 z-30 grid place-items-center bg-slate-950/50 p-4" @click.self="roleDialogOpen = false">
     <section role="dialog" aria-modal="true" class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl dark:bg-slate-950">
       <h3 class="text-lg font-semibold">{{ t(editingRoleId ? 'access.editRole' : 'access.addRole') }}</h3>
       <form class="mt-5 space-y-4" @submit.prevent="saveRole">
@@ -386,6 +551,22 @@ const showSkeleton = useDelayedPending(computed(() => !error.value && (loading.v
       </form>
     </section>
   </div>
+  </AppTransition>
+
+  <AppTransition name="motion-dialog">
+    <div v-if="passwordUser && temporaryPassword" class="fixed inset-0 z-40 grid place-items-center bg-slate-950/50 p-4">
+      <section role="dialog" aria-modal="true" aria-labelledby="access-password-title" class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl dark:bg-slate-950">
+        <h3 id="access-password-title" class="text-lg font-semibold">{{ t('access.temporaryPasswordTitle') }}</h3>
+        <p class="mt-2 text-sm text-slate-600 dark:text-slate-300">{{ passwordUser.email }}</p>
+        <p class="mt-4 rounded-lg bg-slate-100 p-3 font-mono text-lg dark:bg-slate-900">{{ temporaryPassword }}</p>
+        <p class="mt-3 text-sm text-amber-700 dark:text-amber-300">{{ t('access.temporaryPasswordNotice') }}</p>
+        <p v-if="passwordCopyError" role="alert" class="mt-2 text-sm text-red-600">{{ passwordCopyError }}</p>
+        <div class="mt-5 flex justify-end gap-2">
+          <button type="button" class="rounded-lg border border-slate-300 px-4 py-2 text-sm dark:border-slate-700" @click="copyTemporaryPassword">{{ t('employees.copyPassword') }}</button>
+          <button type="button" class="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white" @click="closePasswordDialog">{{ t('common.close') }}</button>
+        </div>
+      </section>
+    </div>
   </AppTransition>
 </template>
 

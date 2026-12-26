@@ -28,9 +28,43 @@ export interface UserProfileRecord {
   } | null;
 }
 
+export interface UserListQuery {
+  page: number;
+  limit: number;
+  search?: string;
+}
+
+export interface UserListRecord {
+  id: bigint;
+  employeeId: bigint | null;
+  email: string;
+  isActive: boolean;
+  mustChangePassword: boolean;
+  lastLoginAt: Date | null;
+  roles: string[];
+  employee: {
+    id: bigint;
+    employeeNo: string;
+    firstName: string;
+    lastName: string;
+    firstNameKh: string;
+    lastNameKh: string;
+  } | null;
+}
+
+export interface RoleRecord {
+  id: bigint;
+  name: string;
+}
+
 export abstract class UsersContract {
   abstract findByEmail(email: string): Promise<UserRecord | null>;
   abstract findById(id: bigint): Promise<UserRecord | null>;
+  abstract findMany(query: UserListQuery): Promise<{
+    users: UserListRecord[];
+    total: number;
+  }>;
+  abstract findManyRoles(): Promise<RoleRecord[]>;
   abstract findProfileById(id: bigint): Promise<UserProfileRecord | null>;
   abstract findScopeContextByUserId(
     userId: bigint,

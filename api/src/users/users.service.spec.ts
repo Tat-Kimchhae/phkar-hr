@@ -9,6 +9,8 @@ import { UsersService } from "./users.service.js";
 describe("UsersService.resetPassword", () => {
   const fn = () => jest.fn<(...args: any[]) => any>();
   const usersRepo = {
+    findMany: fn(),
+    findManyRoles: fn(),
     findById: fn(),
     findScopeContextByUserId: fn(),
     findRolesByUserId: fn(),
@@ -35,6 +37,53 @@ describe("UsersService.resetPassword", () => {
     dataScopeService.resolve.mockResolvedValue({ kind: "all", companyId: 1n });
   });
 
+  it("returns paginated user data with roles and linked employee but no secrets", async () => {
+    usersRepo.findMany.mockResolvedValue({
+      users: [{
+        id: 8n,
+        employeeId: 80n,
+        email: "user@example.com",
+        isActive: true,
+        mustChangePassword: true,
+        lastLoginAt: null,
+        roles: ["hr"],
+        employee: {
+          id: 80n,
+          employeeNo: "E080",
+          firstName: "User",
+          lastName: "Example",
+          firstNameKh: "",
+          lastNameKh: "",
+        },
+      }],
+      total: 21,
+    });
+
+    await expect(service.list({ page: 2, limit: 10 })).resolves.toEqual({
+      items: [{
+        id: "8",
+        employeeId: "80",
+        email: "user@example.com",
+        isActive: true,
+        mustChangePassword: true,
+        lastLoginAt: null,
+        roles: ["hr"],
+        employee: {
+          id: "80",
+          employeeNo: "E080",
+          firstName: "User",
+          lastName: "Example",
+          firstNameKh: "",
+          lastNameKh: "",
+        },
+      }],
+      total: 21,
+      page: 2,
+      limit: 10,
+    });
+    expect(usersRepo.findMany).toHaveBeenCalledWith({ page: 2, limit: 10 });
+  });
+
   it("hashes the temporary password, requires a change, and revokes tokens", async () => {
     await service.resetPassword({ id: "9", roles: ["admin"] }, 8n, "temporary-password");
     expect(usersRepo.update).toHaveBeenCalledWith(8n, expect.objectContaining({ mustChangePassword: true }));
@@ -58,24 +107,28 @@ describe("UsersService.resetPassword", () => {
 
     await expect(service.replaceRoles(8n, ["admin", "hr", "admin"])).resolves.toBeUndefined();
     expect(usersRepo.replaceRoles).toHaveBeenCalledWith(8n, ["admin", "hr"]);
+    expect(refreshRepo.revokeAllForUser).toHaveBeenCalledWith(8n);
   });
 
   it("rejects unknown role names", async () => {
     usersRepo.replaceRoles.mockResolvedValue("unknown_roles");
 
     await expect(service.replaceRoles(8n, ["unknown"])).rejects.toBeInstanceOf(BadRequestException);
+    expect(refreshRepo.revokeAllForUser).not.toHaveBeenCalled();
   });
 
   it("rejects removing the last admin", async () => {
     usersRepo.replaceRoles.mockResolvedValue("last_admin");
 
     await expect(service.replaceRoles(8n, ["hr"])).rejects.toBeInstanceOf(ConflictException);
+    expect(refreshRepo.revokeAllForUser).not.toHaveBeenCalled();
   });
 
   it("rejects replacing roles for a nonexistent user", async () => {
     usersRepo.replaceRoles.mockResolvedValue("user_not_found");
 
     await expect(service.replaceRoles(8n, ["hr"])).rejects.toBeInstanceOf(NotFoundException);
+    expect(refreshRepo.revokeAllForUser).not.toHaveBeenCalled();
   });
 
   it("forbids HR from resetting an admin's password", async () => {

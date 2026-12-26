@@ -27,6 +27,8 @@ export default defineNuxtConfig({
       apiBase: "",
       hrApiBase: "http://localhost:3001",
       hrApiModules: "",
+      demoLogin: false,
+      demoPassword: "",
     },
   },
   app: {

@@ -2,6 +2,9 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import {
   ReplaceRolesResult,
+  RoleRecord,
+  UserListQuery,
+  UserListRecord,
   UserProfileRecord,
   UserScopeContext,
   UsersContract,
@@ -22,6 +25,73 @@ export class PrismaUsersRepository implements UsersContract {
 
   findById(id: bigint): Promise<UserRecord | null> {
     return this.prisma.user.findUnique({ where: { id } });
+  }
+
+  async findMany(query: UserListQuery): Promise<{
+    users: UserListRecord[];
+    total: number;
+  }> {
+    const where = query.search
+      ? {
+          OR: [
+            { email: { contains: query.search, mode: "insensitive" as const } },
+            {
+              employee: {
+                is: {
+                  OR: [
+                    { employeeNo: { contains: query.search, mode: "insensitive" as const } },
+                    { firstName: { contains: query.search, mode: "insensitive" as const } },
+                    { lastName: { contains: query.search, mode: "insensitive" as const } },
+                  ],
+                },
+              },
+            },
+          ],
+        }
+      : {};
+    const [users, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          employeeId: true,
+          email: true,
+          isActive: true,
+          mustChangePassword: true,
+          lastLoginAt: true,
+          roleUsers: { select: { role: { select: { name: true } } } },
+          employee: {
+            select: {
+              id: true,
+              employeeNo: true,
+              firstName: true,
+              lastName: true,
+              firstNameKh: true,
+              lastNameKh: true,
+            },
+          },
+        },
+        orderBy: { email: "asc" },
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+
+    return {
+      users: users.map(({ roleUsers, ...user }) => ({
+        ...user,
+        roles: roleUsers.map(({ role }) => role.name),
+      })),
+      total,
+    };
+  }
+
+  findManyRoles(): Promise<RoleRecord[]> {
+    return this.prisma.role.findMany({
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
   }
 
   findProfileById(id: bigint): Promise<UserProfileRecord | null> {

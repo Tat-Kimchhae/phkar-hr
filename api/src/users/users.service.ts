@@ -10,6 +10,7 @@ import { RefreshTokensContract } from "../auth/contracts/refresh-tokens.contract
 import { DataScopeService } from "../data-scope/data-scope.service.js";
 import { scopeIncludesEmployee } from "../data-scope/data-scope.types.js";
 import { UsersContract } from "./contracts/users.contract.js";
+import { UserFilterDto } from "./dto/user-filter.dto.js";
 import { JwtUser } from "../common/types/jwt.types.js";
 
 @Injectable()
@@ -19,6 +20,33 @@ export class UsersService {
     private readonly refreshRepo: RefreshTokensContract,
     private readonly dataScopeService: DataScopeService,
   ) {}
+
+  async list(filter: UserFilterDto) {
+    const result = await this.usersRepo.findMany({
+      page: filter.page,
+      limit: filter.limit,
+      ...(filter.search?.trim() ? { search: filter.search.trim() } : {}),
+    });
+
+    return {
+      items: result.users.map((user) => ({
+        ...user,
+        id: user.id.toString(),
+        employeeId: user.employeeId?.toString() ?? null,
+        employee: user.employee
+          ? { ...user.employee, id: user.employee.id.toString() }
+          : null,
+      })),
+      total: result.total,
+      page: filter.page,
+      limit: filter.limit,
+    };
+  }
+
+  async listRoles() {
+    const roles = await this.usersRepo.findManyRoles();
+    return roles.map((role) => ({ ...role, id: role.id.toString() }));
+  }
 
   async resetPassword(actor: JwtUser, userId: bigint, temporaryPassword: string) {
     const user = await this.usersRepo.findById(userId);
@@ -57,5 +85,6 @@ export class UsersService {
     if (result === "last_admin") {
       throw new ConflictException("Cannot remove the last admin");
     }
+    await this.refreshRepo.revokeAllForUser(userId);
   }
 }
